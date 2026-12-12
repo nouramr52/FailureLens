@@ -1,0 +1,213 @@
+{
+  "_notes": {
+    "description": "End-to-end example JSON payloads for the FailureLens first working slice: Checkout calls Payment, and commit b2c3d4e reduces Checkout's Payment client timeout from 5000ms to 1000ms.",
+    "usage": "1) POST /api/v1/projects with step_1_create_project -> copy returned id into <PROJECT_ID>. 2) POST /api/v1/analyses with step_2_create_analysis_bundle -> copy returned analysis id, snapshot_id, component ids, and hypothesis id. 3) Optionally POST /api/v1/hypotheses with step_3_create_additional_hypothesis. 4) POST /api/v1/experiment_runs with step_4_create_experiment_run. 5) POST /api/v1/risk_predictions with step_5_create_risk_prediction."
+  },
+  "step_1_create_project": {
+    "endpoint": "POST /api/v1/projects",
+    "payload": {
+      "name": "FailureLens Checkout Demo",
+      "repo_url": "https://github.com/failurelens/checkout-payment-demo"
+    }
+  },
+  "step_2_create_analysis_bundle": {
+    "endpoint": "POST /api/v1/analyses",
+    "owner": "Person 3 (Change Analysis Engine)",
+    "payload": {
+      "project_id": "11111111-1111-1111-1111-111111111111",
+      "change_set": {
+        "base_commit": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+        "head_commit": "b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3",
+        "changed_files": [
+          "services/checkout/config.yaml",
+          "services/checkout/payment_client.py"
+        ],
+        "change_kind": "config_timeout_change",
+        "diff_details": {
+          "file": "services/checkout/config.yaml",
+          "parameter": "payment_client.timeout_ms",
+          "old_value": 5000,
+          "new_value": 1000,
+          "delta_ms": -4000,
+          "summary": "Reduced Checkout -> Payment HTTP client timeout from 5s to 1s"
+        }
+      },
+      "snapshot": {
+        "commit_id": "b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3",
+        "config": {
+          "checkout": {
+            "payment_client": {
+              "base_url": "http://payment:8081",
+              "timeout_ms": 1000,
+              "retries": 0
+            }
+          },
+          "payment": {
+            "expected_p95_latency_ms": 450,
+            "max_gateway_latency_ms": 2500
+          }
+        },
+        "missing_fields": [
+          "checkout.payment_client.circuit_breaker_threshold"
+        ]
+      },
+      "components": [
+        {
+          "name": "checkout",
+          "path_mapping": {
+            "root": "services/checkout",
+            "files": [
+              "services/checkout/config.yaml",
+              "services/checkout/payment_client.py",
+              "services/checkout/app.py"
+            ]
+          }
+        },
+        {
+          "name": "payment",
+          "path_mapping": {
+            "root": "services/payment",
+            "files": [
+              "services/payment/app.py",
+              "services/payment/gateway.py"
+            ]
+          }
+        }
+      ],
+      "relationships": [
+        {
+          "source_component_name": "checkout",
+          "target_component_name": "payment",
+          "relation_type": "calls",
+          "provenance": "static_ast_analysis"
+        }
+      ],
+      "affected_component_names": [
+        "checkout",
+        "payment"
+      ],
+      "reasons": [
+        "Checkout timeout for synchronous Payment HTTP call reduced by 80% (5000ms -> 1000ms)",
+        "Payment service maximum downstream gateway latency (2500ms) exceeds new Checkout timeout (1000ms)"
+      ],
+      "warnings": [
+        "Missing configuration field: checkout.payment_client.circuit_breaker_threshold"
+      ],
+      "hypotheses": [
+        {
+          "component_name": "checkout",
+          "scenario": "Checkout may time out when Payment takes longer than 1 second",
+          "conditions": {
+            "target_dependency": "payment",
+            "injected_latency_ms": 1500,
+            "configured_timeout_ms": 1000,
+            "retries": 0
+          },
+          "source": "manual",
+          "proposed_test": {
+            "tool": "toxiproxy",
+            "proxy": "checkout_to_payment",
+            "toxic_type": "latency",
+            "toxic_attributes": {
+              "latency": 1500,
+              "jitter": 100
+            },
+            "expected_failure": "checkout_http_504_rate > 0.5"
+          }
+        }
+      ]
+    }
+  },
+  "step_3_create_additional_hypothesis": {
+    "endpoint": "POST /api/v1/hypotheses",
+    "owner": "Person 3 (Optional standalone hypothesis)",
+    "payload": {
+      "project_id": "11111111-1111-1111-1111-111111111111",
+      "analysis_id": "22222222-2222-2222-2222-222222222222",
+      "component_id": "33333333-3333-3333-3333-333333333333",
+      "scenario": "Checkout worker threads saturate under sustained Payment slowness near the 1000ms boundary",
+      "conditions": {
+        "target_dependency": "payment",
+        "injected_latency_ms": 950,
+        "concurrent_users": 50
+      },
+      "source": "manual",
+      "proposed_test": {
+        "tool": "toxiproxy",
+        "proxy": "checkout_to_payment",
+        "toxic_type": "latency",
+        "toxic_attributes": {
+          "latency": 950,
+          "jitter": 50
+        },
+        "expected_failure": "checkout_p99_latency_ms > 1000"
+      }
+    }
+  },
+  "step_4_create_experiment_run": {
+    "endpoint": "POST /api/v1/experiment_runs",
+    "owner": "Person 4 (Experiment Runner)",
+    "payload": {
+      "project_id": "11111111-1111-1111-1111-111111111111",
+      "hypothesis_id": "44444444-4444-4444-4444-444444444444",
+      "snapshot_id": "55555555-5555-5555-5555-555555555555",
+      "settings_workload": {
+        "endpoint": "POST /checkout",
+        "rps": 20,
+        "duration_seconds": 30,
+        "injected_fault": {
+          "tool": "toxiproxy",
+          "proxy": "checkout_to_payment",
+          "latency_ms": 1500
+        }
+      },
+      "baseline_observations": {
+        "total_requests": 600,
+        "error_rate": 0.0,
+        "http_504_count": 0,
+        "p95_latency_ms": 180
+      },
+      "fault_observations": {
+        "total_requests": 600,
+        "error_rate": 0.985,
+        "http_504_count": 591,
+        "p95_latency_ms": 1012
+      },
+      "activation_check": {
+        "fault_injected": true,
+        "proxy_toxic_active": true,
+        "observed_downstream_delay_ms": 1518
+      },
+      "cleanup_state": "verified_clean",
+      "outcome": "observed",
+      "artifact_refs": {
+        "logs_uri": "artifacts/runs/checkout-timeout-001/logs.json",
+        "metrics_uri": "artifacts/runs/checkout-timeout-001/metrics.json",
+        "toxiproxy_config_uri": "artifacts/runs/checkout-timeout-001/toxiproxy.json"
+      }
+    }
+  },
+  "step_5_create_risk_prediction": {
+    "endpoint": "POST /api/v1/risk_predictions",
+    "owner": "Person 5 (Risk Prediction Model A)",
+    "payload": {
+      "project_id": "11111111-1111-1111-1111-111111111111",
+      "snapshot_id": "55555555-5555-5555-5555-555555555555",
+      "commit_id": "b2c3d4e5f6a7b2c3d4e5f6a7b2c3d4e5f6a7b2c3",
+      "model_version": "model_a_diff6_rf_v0.1.0",
+      "feature_set": "diff6",
+      "features": {
+        "la": 4,
+        "ld": 4,
+        "nf": 2,
+        "nd": 1,
+        "ns": 1,
+        "ent": 0.8113
+      },
+      "score": 0.87,
+      "threshold": 0.6,
+      "predicted_label": "high_risk",
+      "scope": "commit_defect_baseline"
+    }
+  }
+}
