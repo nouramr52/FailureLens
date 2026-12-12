@@ -1,0 +1,17 @@
+{
+  "map_version": "demo_components_v1",
+  "components": [
+    {
+      "id": "checkout",
+      "name": "Checkout",
+      "path_prefixes": ["checkout/"],
+      "files": ["settings.py"]
+    },
+    {
+      "id": "payment",
+      "name": "Payment",
+      "path_prefixes": ["payment/"],
+      "files": ["payment.py", "payment gateway.py"]
+    }
+  ]
+}
