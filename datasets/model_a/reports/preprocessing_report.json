@@ -1,0 +1,55 @@
+{
+    "dataset": "ApacheJIT",
+    "task": "Commit-level defect prediction",
+    "features": [
+        "la",
+        "ld",
+        "nf",
+        "nd",
+        "ns",
+        "ent",
+        "ndev",
+        "age",
+        "nuc",
+        "aexp",
+        "arexp",
+        "asexp"
+    ],
+    "target": "buggy",
+    "excluded_from_model": [
+        "commit_id",
+        "project",
+        "year",
+        "author_date",
+        "fix"
+    ],
+    "split_strategy": {
+        "training": "2003-2014",
+        "validation": "2015-2016",
+        "testing": "2017-2019"
+    },
+    "training": {
+        "records": 52133,
+        "buggy": 15166,
+        "non_buggy": 36967,
+        "buggy_percentage": 29.09,
+        "first_year": 2003,
+        "last_year": 2014
+    },
+    "validation": {
+        "records": 24430,
+        "buggy": 7255,
+        "non_buggy": 17175,
+        "buggy_percentage": 29.7,
+        "first_year": 2015,
+        "last_year": 2016
+    },
+    "testing": {
+        "records": 30111,
+        "buggy": 5818,
+        "non_buggy": 24293,
+        "buggy_percentage": 19.32,
+        "first_year": 2017,
+        "last_year": 2019
+    }
+}

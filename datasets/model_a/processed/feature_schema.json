@@ -1,0 +1,66 @@
+{
+    "model": "FailureLens Model A",
+    "component": "Commit-Level Defect Prediction",
+    "dataset": "ApacheJIT",
+    "task_type": "Binary Classification",
+    "features": [
+        "la",
+        "ld",
+        "nf",
+        "nd",
+        "ns",
+        "ent",
+        "ndev",
+        "age",
+        "nuc",
+        "aexp",
+        "arexp",
+        "asexp"
+    ],
+    "target": {
+        "column": "buggy",
+        "type": "integer",
+        "classes": {
+            "0": "Non-buggy commit",
+            "1": "Buggy commit"
+        }
+    },
+    "metadata": [
+        "commit_id",
+        "project",
+        "year",
+        "author_date"
+    ],
+    "excluded_features": [
+        "fix",
+        "commit_id",
+        "project",
+        "year",
+        "author_date"
+    ],
+    "feature_count": 12,
+    "splits": {
+        "train": {
+            "file": "train.csv",
+            "years": "2003-2014"
+        },
+        "validation": {
+            "file": "validation.csv",
+            "years": "2015-2016"
+        },
+        "test": {
+            "file": "test.csv",
+            "years": "2017-2019"
+        }
+    },
+    "notes": [
+        "Use only the 12 listed numerical features.",
+        "Do not use metadata as model inputs.",
+        "Do not use the fix column as a feature.",
+        "Fit preprocessing transformations on training data only.",
+        "Use validation data for model selection.",
+        "Keep test data untouched until final evaluation.",
+        "Verify feature definitions and prediction-time availability.",
+        "Commit defect prediction is not release failure prediction."
+    ]
+}

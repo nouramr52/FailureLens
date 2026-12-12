@@ -1,0 +1,34 @@
+{
+  "commit_id": "abc123",
+  "repository": "payment-system",
+  "prediction": {
+    "target": "buggy",
+    "defect_probability": 0.72,
+    "risk_level": "high",
+    "model_version": "apachejit-v1"
+  },
+  "change_summary": {
+    "component": "payment-service",
+    "change_types": [
+      "source_code",
+      "configuration",
+      "docker"
+    ]
+  },
+  "impact_analysis": {
+    "status": "not_evaluated",
+    "affected_components": []
+  },
+  "risk_factors": {
+    "status": "not_evaluated",
+    "items": []
+  },
+  "validation_priorities": {
+    "status": "not_evaluated",
+    "items": []
+  },
+  "release_decision": {
+    "status": "not_evaluated",
+    "decision": null
+  }
+}
