@@ -508,6 +508,9 @@ export class DashboardWebviewProvider implements vscode.WebviewViewProvider {
       if (value === 'REJECTED') {
         return { text: 'Ruled out', cls: 'status-rejected', item: 'rejected' };
       }
+      if (value === 'NOT_RUN') {
+        return { text: 'Not run (nothing executed)', cls: 'status-untested', item: 'untested' };
+      }
       return { text: 'Not run', cls: 'status-untested', item: 'untested' };
     }
 

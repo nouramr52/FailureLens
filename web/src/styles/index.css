@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+/*
+ * FailureLens design tokens — dark "AI Reliability OS" theme from the Google Stitch
+ * screens (Dec 2026). Tailwind v4 turns every --color-* into utilities, e.g.
+ * bg-surface-bright, text-on-surface-muted, border-outline-variant.
+ *
+ * Naming kept from the first (light) design system so components did not need to
+ * change: "surface" = page background, "surface-bright" = card, "outline-variant"
+ * = card border, "primary" = link / accent text, "primary-container" = primary button.
+ */
+@theme {
+  --font-display: "Red Hat Display", "Instrument Sans", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Accent colours */
+  --color-primary: #60a5fa; /* link / ID text */
+  --color-primary-container: #1d4ed8; /* primary button, active tab */
+  --color-primary-soft: #10234a; /* chip background */
+  --color-accent: #22d3ee; /* cyan highlights (IDs, brand subtitle, graph edges) */
+  --color-accent-soft: #08303a;
+  --color-secondary: #c4b5fd; /* purple: AI / hypothesis */
+  --color-secondary-container: #2e1765;
+  --color-tertiary: #2dd4bf;
+  --color-tertiary-container: #053b36;
+
+  /* Surfaces */
+  --color-surface: #060a16; /* page */
+  --color-surface-bright: #0b1222; /* card */
+  --color-surface-low: #0f1729; /* inset rows */
+  --color-surface-container: #16213a; /* neutral chip / hover */
+  --color-outline: #64748b;
+  --color-outline-variant: #1e2a44; /* card border */
+  --color-on-surface: #e7ecf6;
+  --color-on-surface-muted: #94a3b8;
+
+  /* Status */
+  --color-success: #34d399;
+  --color-success-container: #053f33;
+  --color-warning: #fbbf24;
+  --color-warning-container: #3a2206;
+  --color-error: #f87171;
+  --color-error-container: #4a1212;
+  --color-info: #60a5fa;
+
+  /* Header / log console */
+  --color-sidebar: #080d1b;
+  --color-sidebar-raised: #121b31;
+  --color-sidebar-text: #aeb6cc;
+
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.01), 0 12px 32px -18px rgb(0 0 0 / 0.8);
+  --shadow-glow: 0 0 40px -8px rgb(29 78 216 / 0.45);
+
+  --animate-dash: dash-flow 1.2s linear infinite;
+  --animate-pulse-ring: pulse-ring 2.4s ease-out infinite;
+  --animate-fade-up: fade-up 0.35s ease-out both;
+
+  @keyframes dash-flow {
+    to {
+      stroke-dashoffset: -20;
+    }
+  }
+  @keyframes pulse-ring {
+    0% {
+      opacity: 0.55;
+      transform: scale(0.92);
+    }
+    70% {
+      opacity: 0;
+      transform: scale(1.18);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.18);
+    }
+  }
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-surface font-sans text-on-surface antialiased;
+    font-size: 14px;
+    /* Soft blue glow behind the content, as in the designs. */
+    background-image: radial-gradient(1200px 600px at 25% 0%, rgb(29 78 216 / 0.09), transparent 70%);
+    background-attachment: fixed;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: rgb(29 78 216 / 0.5);
+  }
+}
+
+/* Respect the user's reduced-motion preference: stop all decorative animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

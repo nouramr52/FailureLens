@@ -6,6 +6,7 @@ __pycache__/
 .Python
 env/
 venv/
+.venv/
 ENV/
 build/
 develop-eggs/
@@ -22,6 +23,12 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+.pytest_cache/
+
+# Environment variables
+.env
+.env.local
+backend/.env
 
 # FailureLens Knowledge Graph cache
 .failurelens/cache/

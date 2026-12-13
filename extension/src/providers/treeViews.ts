@@ -117,6 +117,9 @@ export class HypothesesTreeProvider implements vscode.TreeDataProvider<vscode.Tr
         } else if (h.status === 'REJECTED') {
           item.iconPath = new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
           item.description = `[Rejected] · ${pctNote}${scriptNote}`;
+        } else if (h.status === 'NOT_RUN') {
+          item.iconPath = new vscode.ThemeIcon('circle-slash');
+          item.description = `[Not run] · ${scriptNote}`;
         } else {
           item.iconPath = new vscode.ThemeIcon('circle-slash');
           item.description = `[Untested] · ${pctNote}${scriptNote}`;

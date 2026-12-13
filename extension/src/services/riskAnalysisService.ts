@@ -921,7 +921,8 @@ export class RiskAnalysisService {
     this.onHypothesesChangedEmitter.fire(this.hypotheses);
 
     const confirmedCount = this.hypotheses.filter((item) => item.status === 'CONFIRMED').length;
-    const untestedCount = this.hypotheses.filter((item) => item.status === 'UNTESTED').length;
+    // NOT_RUN (nothing executed) counts as untested evidence.
+    const untestedCount = this.hypotheses.filter((item) => item.status === 'UNTESTED' || item.status === 'NOT_RUN').length;
     const parts = this.hypotheses.filter((item) => (item.testScripts || []).length > 0);
 
     let score = 0;

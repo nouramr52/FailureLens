@@ -116,13 +116,11 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
       const ready = this.dockerService.isAvailable();
       const waiting = hypotheses.length;
       if (ready) {
-        reply = waiting > 0
-          ? `Docker is ready and can validate <strong>${waiting}</strong> hypothesis(es).`
-          : 'Docker is ready. No active changes need a container run.';
+        reply = 'Docker is running, but no experiment environment (Checkout + Payment + fault injection) is configured, ' +
+          `so container experiments are reported as <strong>not run</strong>. ${waiting} hypothesis(es) can still be checked with their local test scripts.`;
       } else {
-        reply = waiting > 0
-          ? `Docker is standing by, so the local sandboxed runner is active. <strong>${waiting}</strong> hypothesis(es) can still be checked.`
-          : 'Docker is standing by, so the local sandboxed runner is active. No active changes need a run.';
+        reply = 'Docker is not available, so container experiments are reported as <strong>not run</strong>. ' +
+          `${waiting} hypothesis(es) can still be checked with their local test scripts.`;
       }
     } else if (this.knowledgeService && (qLower.includes('depend') || qLower.includes('call') || qLower.includes('who') || qLower.includes('what') || qLower.includes('where'))) {
       reply = this.knowledgeService.queryGraph(question);
