@@ -1,73 +1,114 @@
-# P3 Change Collection Examples
+# P3 — Example Change-Analysis Results
 
-## Saved collector output
+## What are these files?
+
+These JSON files contain example results produced by the P3 collector.
+
+They use a small test repository, not production data.
+
+Teammates can read them without having that repository installed.
+
+## Example 1: Code and Configuration Changes
 
 File: `p3_change_collection_example.json`
 
-This is output from a small local test repository.
-It is not production data or a completed backend API contract.
-
-The example contains:
-- An added payment.py file, owned by Payment.
-- A modified settings.py file, owned by Checkout.
+Contains:
+- An added payment.py file.
+- A modified settings.py file.
+- Declared ownership: Payment and Checkout.
 - PAYMENT_TIMEOUT changing from 5 to 1.
 - RETRIES remaining 2.
+- File categories, line counts and changed-line locations.
 
-The repository_path is the original local test location.
-Other teammates do not need that folder to read the example.
+The dependency_comparison fields are not_applicable because these
+changed files are not dependency manifests.
+
+## Example 2: Dependency-Version Change
+
+File: `p3_dependency_change_example.json`
+
+Contains:
+- One modified requirements.txt file.
+- requests changing from 2.31.0 to 2.32.0.
+- urllib3 remaining at 2.0.7.
+- One added and one deleted line.
+
+This example was collected without a component map.
+Its ownership fields and component_map_version are therefore null.
+
+The versions are test fixtures, not recommendations.
 
 ## For Person 1 — Frontend
 
-Use the example to display:
+Use the examples to understand the fields your screen can display:
+
 - Base and head commit IDs.
-- Changed files and their statuses.
-- Added/deleted line counts.
+- Changed file paths and statuses.
+- Added and deleted line counts.
 - File categories.
-- Declared component ownership and warnings.
-- Configuration comparisons.
+- Component ownership and warnings.
+- Configuration changes.
+- Dependency-version changes.
 
 Preserve uncertainty:
 - null does not mean zero.
 - Unmapped ownership does not mean no impact.
-- Unresolved configuration does not mean unchanged.
+- Ambiguous ownership must show the conflict.
+- Unresolved comparisons do not mean unchanged.
+- Unsupported means the collector cannot interpret that case yet.
 
-Any screen using this file must be labelled as example data
-until it is connected to the backend.
+Label screens using these files as example data.
+Connect them to real backend responses later.
 
 ## For Person 2 — Backend
 
-The Python entry point is:
+The collector entry point is:
 
     src.change_analysis.git_reader.get_changed_files
 
 Arguments:
-- repo_path
-- base_commit
-- head_commit
-- component_map_path, optional
+- repo_path: application repository root.
+- base_commit: older committed version.
+- head_commit: newer committed version.
+- component_map_path: optional declared ownership map.
 
 The function returns a dictionary.
 The command-line wrapper adds the top-level success status.
 
-Agree on API and database fields before integration.
-Do not assume the command-line JSON is already the final API contract.
+Configuration and dependency comparison run independently of
+whether an ownership map is supplied.
 
-## Component maps
+These examples describe the current collector output.
+They are not the final API or database contract.
+Agree on those contracts before integration.
 
-p3_component_map.json:
-Normal ownership example for the local test repository.
+## Ownership Maps
 
-p3_component_map_ambiguous.json:
-Deliberately conflicting ownership example.
+`p3_component_map.json`:
+Normal ownership rules for the test application.
+
+`p3_component_map_ambiguous.json`:
+Deliberately conflicting rules.
 Both Checkout and Payment claim settings.py.
 
-These maps declare ownership; they do not describe dependencies.
+These files declare ownership, not service dependencies.
 
-## Limits
+## Important Limits
 
-The collector does not yet provide:
-- Dependency impact.
-- Model A predictions.
-- Failure hypotheses.
-- Staging results.
-- Root-cause diagnoses.
+- repository_path refers to the original local test machine.
+- Commit IDs belong to the test repository.
+- Configuration values are source declarations, not runtime values.
+- Dependency versions are declarations, not installed versions.
+- Version changes do not prove incompatibility or failure risk.
+- Detailed comparisons support limited formats and change types.
+- These examples contain no risk predictions, dependency impact,
+  staging experiments or root-cause diagnoses.
+
+## Automated Tests
+
+From the FailureLens repository root, run:
+
+    py -m unittest discover -s tests -p "test_p3_*.py" -v
+
+The latest observed run passed 15 tests.
+The Git integration tests use temporary repositories.

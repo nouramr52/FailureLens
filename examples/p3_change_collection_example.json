@@ -53,6 +53,11 @@
         "status": "not_applicable",
         "reason": "Neither path is classified as configuration.",
         "comparisons": []
+      },
+      "dependency_comparison": {
+        "status": "not_applicable",
+        "reason": "Neither path is classified as dependency.",
+        "comparisons": []
       }
     },
     {
@@ -136,6 +141,11 @@
             "comparison_status": "unchanged"
           }
         ]
+      },
+      "dependency_comparison": {
+        "status": "not_applicable",
+        "reason": "Neither path is classified as dependency.",
+        "comparisons": []
       }
     }
   ],

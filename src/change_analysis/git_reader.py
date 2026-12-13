@@ -12,6 +12,7 @@ from .component_mapper import (
     normalize_path,
 )
 from .config_reader import compare_settings
+from .dependency_reader import compare_requirements
 
 
 class GitReaderError(Exception):
@@ -286,6 +287,85 @@ def get_configuration_comparison(
         "comparisons": comparisons,
     }
 
+def get_dependency_comparison(
+    root: Path,
+    base_sha: str,
+    head_sha: str,
+    file_record: dict,
+) -> dict:
+    """Compare supported dependency declarations for a changed file."""
+
+    categories = set(file_record["classification"]["categories"])
+
+    old_classification = file_record["old_path_classification"]
+    if old_classification is not None:
+        categories.update(old_classification["categories"])
+
+    if "dependency" not in categories:
+        return {
+            "status": "not_applicable",
+            "reason": "Neither path is classified as dependency.",
+            "comparisons": [],
+        }
+
+    if file_record["is_binary"]:
+        return {
+            "status": "unsupported",
+            "reason": "Binary dependency content is not supported.",
+            "comparisons": [],
+        }
+
+    if file_record["status"] != "modified":
+        return {
+            "status": "unsupported",
+            "reason": (
+                "Dependency comparison currently supports modified files only. "
+                "Added, deleted and renamed files need separate handling."
+            ),
+            "comparisons": [],
+        }
+
+    file_path = normalize_path(file_record["path"])
+
+    if Path(file_path).name != "requirements.txt":
+        return {
+            "status": "unsupported",
+            "reason": (
+                "Only requirements.txt is currently supported "
+                "for dependency comparison."
+            ),
+            "comparisons": [],
+        }
+
+    try:
+        old_source = run_git(
+            root,
+            "show",
+            f"{base_sha}:{file_path}",
+        )
+        new_source = run_git(
+            root,
+            "show",
+            f"{head_sha}:{file_path}",
+        )
+
+        comparison = compare_requirements(old_source, new_source)
+
+    except (GitReaderError, ValueError, UnicodeError) as exc:
+        return {
+            "status": "error",
+            "reason": (
+                "Dependency declarations could not be read or compared: "
+                + type(exc).__name__
+            ),
+            "comparisons": [],
+        }
+
+    return {
+        "status": "compared",
+        "reason": None,
+        **comparison,
+    }
 
 def get_changed_files(
     repo_path: str,
@@ -295,9 +375,9 @@ def get_changed_files(
 ) -> dict:
     """List files changed between two committed versions."""
 
-    # Reuse our existing folder and repository-root checks.
     repository = get_repository_info(repo_path)
     root = Path(repository["repository_path"])
+
     component_map = (
         load_component_map(component_map_path)
         if component_map_path is not None
@@ -306,6 +386,7 @@ def get_changed_files(
 
     base_sha = resolve_commit(root, base_commit)
     head_sha = resolve_commit(root, head_commit)
+
     line_counts = get_line_counts(root, base_sha, head_sha)
 
     output = run_git(
@@ -320,7 +401,6 @@ def get_changed_files(
         "--",
     )
 
-    # Git separates fields with a null character when -z is used.
     fields = output.split("\0")
 
     if fields and fields[-1] == "":
@@ -359,8 +439,10 @@ def get_changed_files(
             }
             index += 1
 
-            file_record["status"] = status_names.get(
-            status_code, "unknown"
+        # Set these for every change type, including renames.
+        file_record["status"] = status_names.get(
+            status_code,
+            "unknown",
         )
         file_record["git_status"] = git_status
 
@@ -374,26 +456,25 @@ def get_changed_files(
 
         file_record.update(file_statistics)
 
-        line_locations = get_changed_line_numbers(
-            root,
-            base_sha,
-            head_sha,
-            file_record,
+        file_record.update(
+            get_changed_line_numbers(
+                root,
+                base_sha,
+                head_sha,
+                file_record,
+            )
         )
-        file_record.update(line_locations)
 
-        # Classify the reported path.
-        # For deleted files, this is the file's former path.
         file_record["classification"] = classify_file(
             file_record["path"]
         )
 
-        # Preserve the original classification for renamed/copied paths.
         file_record["old_path_classification"] = (
             classify_file(file_record["old_path"])
             if file_record["old_path"] is not None
             else None
         )
+
         if component_map is not None:
             file_record["component_mapping"] = map_file_to_component(
                 file_record["path"],
@@ -408,12 +489,10 @@ def get_changed_files(
                 if file_record["old_path"] is not None
                 else None
             )
-    
         else:
             file_record["component_mapping"] = None
             file_record["old_path_component_mapping"] = None
 
-        # Configuration comparison runs with or without a component map.
         file_record["configuration_comparison"] = (
             get_configuration_comparison(
                 root,
@@ -423,6 +502,16 @@ def get_changed_files(
             )
         )
 
+        file_record["dependency_comparison"] = (
+            get_dependency_comparison(
+                root,
+                base_sha,
+                head_sha,
+                file_record,
+            )
+        )
+
+        # Save the completed record before processing the next file.
         changed_files.append(file_record)
 
     return {
@@ -431,13 +520,12 @@ def get_changed_files(
         "head_commit": head_sha,
         "changed_files": changed_files,
         "changed_file_count": len(changed_files),
-                "component_map_version": (
+        "component_map_version": (
             component_map["map_version"]
             if component_map is not None
             else None
         ),
     }
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(

@@ -1,0 +1,82 @@
+﻿{
+  "status": "success",
+  "repository_path": "C:\\Users\\pc\\P3-collector-test",
+  "base_commit": "420f1aa8d4d8d4e7976a3af91b7e63865e9f8f85",
+  "head_commit": "94939dfeb1d5d5d7adeb2c101e98b9f8d85477f6",
+  "changed_files": [
+    {
+      "path": "requirements.txt",
+      "old_path": null,
+      "status": "modified",
+      "git_status": "M",
+      "lines_added": 1,
+      "lines_deleted": 1,
+      "is_binary": false,
+      "old_changed_lines": [
+        1
+      ],
+      "new_changed_lines": [
+        1
+      ],
+      "line_location_note": null,
+      "classification": {
+        "path": "requirements.txt",
+        "categories": [
+          "dependency"
+        ],
+        "classification_reasons": [
+          {
+            "category": "dependency",
+            "reason": "Recognized dependency manifest or lock file."
+          }
+        ],
+        "classification_method": "path_rules_v1"
+      },
+      "old_path_classification": null,
+      "component_mapping": null,
+      "old_path_component_mapping": null,
+      "configuration_comparison": {
+        "status": "not_applicable",
+        "reason": "Neither path is classified as configuration.",
+        "comparisons": []
+      },
+      "dependency_comparison": {
+        "status": "compared",
+        "reason": null,
+        "extraction_method": "requirements_exact_numeric_pins_v1",
+        "old_coverage": "supported_subset",
+        "new_coverage": "supported_subset",
+        "old_unsupported_lines": [],
+        "new_unsupported_lines": [],
+        "comparisons": [
+          {
+            "package": "requests",
+            "old": {
+              "status": "known",
+              "version": "2.31.0"
+            },
+            "new": {
+              "status": "known",
+              "version": "2.32.0"
+            },
+            "comparison_status": "changed"
+          },
+          {
+            "package": "urllib3",
+            "old": {
+              "status": "known",
+              "version": "2.0.7"
+            },
+            "new": {
+              "status": "known",
+              "version": "2.0.7"
+            },
+            "comparison_status": "unchanged"
+          }
+        ]
+      }
+    }
+  ],
+  "changed_file_count": 1,
+  "component_map_version": null
+}
