@@ -31,8 +31,8 @@ wheels/
 backend/.env
 
 # FailureLens Knowledge Graph cache
-.failurelens/cache/
-.failurelens/diff-lines.json
+# Local-only: machine paths in the generated compose file, raw test logs, evidence KB
+.failurelens/
 graphify-out/cache/
 
 # Node / VS Code Extension
