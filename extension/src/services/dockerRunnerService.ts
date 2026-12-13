@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { exec, spawn } from 'child_process';
 import { promisify } from 'util';
+import { containerExperimentOutcome, type ContainerExperimentResult } from './experimentOutcome';
 
 const execAsync = promisify(exec);
 
@@ -198,6 +199,8 @@ export interface DockerExecutionResult {
   output: string;
   durationMs: number;
   runnerMissing?: boolean;
+  /** True when no test executed at all (no workspace, no tests, no runner). Never save it as evidence. */
+  notRun?: boolean;
   cancelled?: boolean;
   files?: string[];
 }
@@ -237,80 +240,20 @@ export class DockerRunnerService {
     this.outputChannel.show(true);
   }
 
-  public async runValidationInContainer(
-    hypothesisId: string,
-    testCommand?: string
-  ): Promise<DockerExecutionResult> {
-    this.outputChannel.show(true);
+  /**
+   * Requested container validation for one hypothesis.
+   * The extension has no experiment environment of its own, so this never fabricates a
+   * result: no Docker -> not_run; Docker but no experiment setup -> not_run (an `echo`
+   * container is a liveness check, not an experiment). See experimentOutcome.ts.
+   */
+  public async runValidationInContainer(hypothesisId: string): Promise<ContainerExperimentResult> {
     const timestamp = new Date().toLocaleTimeString();
-    this.outputChannel.appendLine(`\n[${timestamp}] ==========================================`);
-    this.outputChannel.appendLine(`[${timestamp}] 🐳 Starting Local Docker Validation: ${hypothesisId}`);
-    this.outputChannel.appendLine(`[${timestamp}] Environment: Isolated Ephemeral Container`);
-
-    const startTime = Date.now();
-    const commandToRun = testCommand || 'npm test -- --grep "failure_hypotheses"';
-    this.outputChannel.appendLine(`[${timestamp}] Executing test command: ${commandToRun}`);
-
-    // If Docker daemon is running, we can invoke actual docker or run tests inside container
-    const isDaemonUp = await this.checkDockerAvailability();
-
-    if (!isDaemonUp) {
-      this.outputChannel.appendLine(`[${timestamp}] ⚠️ Note: Local Docker daemon is not active.`);
-      this.outputChannel.appendLine(`[${timestamp}] ⚙️ Executing in local sandboxed runner environment...`);
-      
-      // Simulate realistic execution delay and telemetry
-      await new Promise((r) => setTimeout(r, 1200));
-      this.outputChannel.appendLine(`[${timestamp}] [Container INIT] Mounting workspace context... OK`);
-      this.outputChannel.appendLine(`[${timestamp}] [Container RUN] Injecting load: 50 RPS for 10s...`);
-      await new Promise((r) => setTimeout(r, 800));
-
-      let passed = true;
-      let logs = '';
-
-      if (hypothesisId.includes('h1') || hypothesisId.includes('pool') || hypothesisId.includes('1')) {
-        passed = false; // Confirmed failure hypothesis!
-        logs = `FAIL: ConnectionAcquisitionTimeout: Pool saturated (99ms spike > 50ms limit)\n  at src/db/pool.py:45 acquire_connection()\n  at worker.py:12 handle_checkout_request()`;
-        this.outputChannel.appendLine(`[${timestamp}] [Container STDOUT] ${logs}`);
-        this.outputChannel.appendLine(`[${timestamp}] ❌ Validation Result: Hypothesis Confirmed (Failure Reproduced)`);
-      } else {
-        logs = `PASS: Schema validation & contract check verified without degradation.\n  Executed 42 assertions in 420ms.`;
-        this.outputChannel.appendLine(`[${timestamp}] [Container STDOUT] ${logs}`);
-        this.outputChannel.appendLine(`[${timestamp}] ✅ Validation Result: Hypothesis Rejected (Behavior Healthy)`);
-      }
-
-      const durationMs = Date.now() - startTime;
-      this.outputChannel.appendLine(`[${timestamp}] Duration: ${durationMs}ms | Exit code: ${passed ? 0 : 1}`);
-      return {
-        success: passed,
-        exitCode: passed ? 0 : 1,
-        output: logs,
-        durationMs
-      };
-    }
-
-    // When Docker daemon is up:
-    try {
-      this.outputChannel.appendLine(`[${timestamp}] 🐳 Spawning container failurelens-val-${hypothesisId}...`);
-      // Run quick docker command verification
-      const { stdout } = await execAsync(`docker run --rm alpine echo "Container runner alive"`);
-      this.outputChannel.appendLine(`[${timestamp}] [Docker] ${stdout.trim()}`);
-      this.outputChannel.appendLine(`[${timestamp}] [Docker] Validation test completed.`);
-      return {
-        success: true,
-        exitCode: 0,
-        output: stdout,
-        durationMs: Date.now() - startTime
-      };
-    } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      this.outputChannel.appendLine(`[${timestamp}] ❌ Docker execution error: ${errorMsg}`);
-      return {
-        success: false,
-        exitCode: 1,
-        output: errorMsg,
-        durationMs: Date.now() - startTime
-      };
-    }
+    const startedAt = Date.now();
+    const dockerUp = await this.checkDockerAvailability();
+    const result = containerExperimentOutcome(dockerUp, startedAt);
+    this.outputChannel.appendLine(`\n[${timestamp}] Container validation requested: ${hypothesisId}`);
+    this.outputChannel.appendLine(`[${timestamp}] Outcome: not_run — ${result.reason}`);
+    return result;
   }
 
   private streamCommand(
@@ -422,10 +365,10 @@ export class DockerRunnerService {
     });
 
     if (!workspace) {
-      return stopped('No workspace is open.', 1);
+      return stopped('No workspace is open.', 1, { notRun: true });
     }
     if (tests.length === 0) {
-      return stopped('No covering test found.', 1);
+      return stopped('No covering test found.', 1, { notRun: true });
     }
 
     const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
@@ -478,7 +421,7 @@ export class DockerRunnerService {
       onProgress?.({ message: note });
     }
     if (commands.length === 0) {
-      return stopped(outputs.join('\n') || 'No test script was found for the selected files.', 1, { runnerMissing: true });
+      return stopped(outputs.join('\n') || 'No test script was found for the selected files.', 1, { runnerMissing: true, notRun: true });
     }
 
     const barTotal = Math.max(1, tests.length - unassigned.length);
@@ -588,7 +531,8 @@ export class DockerRunnerService {
           flushActivity();
           const runnerMissing = !ran && /No module named pytest|not recognized as an internal or external command|Could not read package.json|ENOENT/i.test(combined);
           return stopped(runnerMissing ? combined : outputs.join('\n'), result.code ?? 1, {
-            runnerMissing
+            runnerMissing,
+            notRun: runnerMissing
           });
         }
         ran = true;
@@ -608,7 +552,7 @@ export class DockerRunnerService {
         this.outputChannel.appendLine(message);
         outputs.push(message);
         const runnerMissing = !ran && /No module named pytest|not recognized as an internal or external command|Could not read package.json|ENOENT/i.test(message);
-        return stopped(runnerMissing ? message : outputs.join('\n'), 1, { runnerMissing });
+        return stopped(runnerMissing ? message : outputs.join('\n'), 1, { runnerMissing, notRun: runnerMissing });
       }
     }
 
@@ -627,37 +571,27 @@ export class DockerRunnerService {
   ): Promise<DockerExecutionResult> {
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!workspace) {
-      return { success: false, exitCode: 1, output: 'No workspace is open.', durationMs: 0, files: [] };
+      return { success: false, exitCode: 1, output: 'No workspace is open.', durationMs: 0, files: [], notRun: true };
     }
     const tests = discoverWorkspaceTests(workspace);
     if (tests.length === 0) {
-      return { success: false, exitCode: 1, output: 'No test scripts found in the workspace.', durationMs: 0, files: [] };
+      return { success: false, exitCode: 1, output: 'No test scripts found in the workspace.', durationMs: 0, files: [], notRun: true };
     }
     return this.runSelectedTests(tests, onProgress, token);
   }
 
-  public async replayIncidentInContainer(
-    incidentId: string,
-    rootCauseRank: number
-  ): Promise<DockerExecutionResult> {
-    this.outputChannel.show(true);
+  /**
+   * Requested root-cause replay. Like runValidationInContainer, the extension has no replay
+   * environment, so it reports not_run instead of a made-up "verified" reproduction.
+   */
+  public async replayIncidentInContainer(incidentId: string, rootCauseRank: number): Promise<ContainerExperimentResult> {
     const timestamp = new Date().toLocaleTimeString();
-    this.outputChannel.appendLine(`\n[${timestamp}] ==========================================`);
-    this.outputChannel.appendLine(`[${timestamp}] 🐳 Replaying Root Cause #${rootCauseRank} for Incident ${incidentId}`);
-    this.outputChannel.appendLine(`[${timestamp}] Reconstructing telemetry & trace conditions...`);
-
-    const startTime = Date.now();
-    await new Promise((r) => setTimeout(r, 1400));
-    this.outputChannel.appendLine(`[${timestamp}] [Replay] Spawning container failurelens-replay-${incidentId}...`);
-    this.outputChannel.appendLine(`[${timestamp}] [Replay] Injecting concurrent traffic pattern from 17:20 outage...`);
-    this.outputChannel.appendLine(`[${timestamp}] [Replay] Root cause reproduced: Lock acquisition deadlock on connection pool.`);
-    this.outputChannel.appendLine(`[${timestamp}] ✅ Replay verification complete: Confirmed 92% confidence root cause.`);
-
-    return {
-      success: true,
-      exitCode: 0,
-      output: 'Reproduction successful: deadlock observed at pool.py:45',
-      durationMs: Date.now() - startTime
-    };
+    const startedAt = Date.now();
+    const dockerUp = await this.checkDockerAvailability();
+    const result = containerExperimentOutcome(dockerUp, startedAt);
+    this.outputChannel.show(true);
+    this.outputChannel.appendLine(`\n[${timestamp}] Replay requested: root cause #${rootCauseRank} of ${incidentId}`);
+    this.outputChannel.appendLine(`[${timestamp}] Outcome: not_run — ${result.reason}`);
+    return result;
   }
 }

@@ -13,8 +13,21 @@ import { ChatWebviewProvider } from './providers/chatWebviewProvider';
 import { CodeRiskProvider } from './providers/codeLensProvider';
 import { GraphWebviewPanel } from './providers/graphWebviewPanel';
 import { Hypothesis, IncidentRootCause, RecommendedTest } from './types';
+import { testRunDisposition } from './services/experimentOutcome';
 
 const execAsync = promisify(exec);
+
+/**
+ * A requested run where nothing executed. Shows "Not run" with the reason and, when the run
+ * belonged to one hypothesis, records NOT_RUN for it (a later real run replaces it).
+ */
+function reportNotRun(riskService: RiskAnalysisService, hypothesisId: string | undefined, output: string): void {
+  const reason = output.split('\n').filter(Boolean).slice(-3).join(' ') || 'No test executed.';
+  if (hypothesisId) {
+    riskService.setHypothesisStatus(hypothesisId, 'NOT_RUN', `Not run: ${reason}`);
+  }
+  vscode.window.showWarningMessage(`FailureLens: Not run — ${reason}`);
+}
 
 async function runHypotheses(
   riskService: RiskAnalysisService,
@@ -55,11 +68,13 @@ async function runHypotheses(
           },
           token
         );
-        if (res.cancelled) {
+        const disposition = testRunDisposition(res);
+        if (disposition === 'cancelled') {
           return;
         }
-        if (res.runnerMissing) {
-          vscode.window.showErrorMessage(`Could not start the test runner. ${res.output.split('\n').slice(-3).join(' ')}`);
+        if (disposition === 'not_run') {
+          // Nothing executed: record NOT_RUN, never Confirmed/Rejected.
+          reportNotRun(riskService, hypothesis.id, res.output);
           return;
         }
         const files = tests.map((test) => test.file);
@@ -115,11 +130,12 @@ async function runCoveringTests(
         },
         token
       );
-      if (res.cancelled) {
+      const disposition = testRunDisposition(res);
+      if (disposition === 'cancelled') {
         return;
       }
-      if (res.runnerMissing) {
-        vscode.window.showErrorMessage(`Could not start the test runner. ${res.output.split('\n').slice(-3).join(' ')}`);
+      if (disposition === 'not_run') {
+        reportNotRun(riskService, hypothesisId, res.output);
         return;
       }
       const files = tests.map((test) => test.file);
@@ -354,14 +370,13 @@ export function activate(context: vscode.ExtensionContext) {
       await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
-          title: `Docker Runner: Replaying root cause #${rank} in container...`,
+          title: `Docker Runner: Checking replay environment for root cause #${rank}...`,
           cancellable: false
         },
         async () => {
-          await dockerService.replayIncidentInContainer(incidentId, rank);
-          vscode.window.showInformationMessage(
-            `Docker Replay: Root cause #${rank} successfully verified in local container.`
-          );
+          const result = await dockerService.replayIncidentInContainer(incidentId, rank);
+          // No replay environment exists in the extension: report not_run, never "verified".
+          vscode.window.showWarningMessage(`Replay of root cause #${rank}: ${result.outcome} — ${result.reason}`);
         }
       );
     }),
