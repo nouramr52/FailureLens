@@ -12,7 +12,7 @@ import { DashboardWebviewProvider } from './providers/dashboardWebviewProvider';
 import { ChatWebviewProvider } from './providers/chatWebviewProvider';
 import { CodeRiskProvider } from './providers/codeLensProvider';
 import { GraphWebviewPanel } from './providers/graphWebviewPanel';
-import { Hypothesis, IncidentRootCause, RecommendedTest } from './types';
+import { Hypothesis, RecommendedTest } from './types';
 import { testRunDisposition } from './services/experimentOutcome';
 
 const execAsync = promisify(exec);
@@ -66,7 +66,8 @@ async function runHypotheses(
               progress.report({ message: update.message });
             }
           },
-          token
+          token,
+          { hypothesisId: hypothesis.id, kind: hypothesis.failureCategory }
         );
         const disposition = testRunDisposition(res);
         if (disposition === 'cancelled') {
@@ -78,7 +79,7 @@ async function runHypotheses(
           return;
         }
         const files = tests.map((test) => test.file);
-        await riskService.applyTestRunResult(res.success, files, res.output, hypothesis.id);
+        await riskService.applyTestRunResult(res.success, files, res.output, hypothesis.id, res.environment);
         if (!res.success) {
           sawFailure = true;
         }
@@ -128,7 +129,8 @@ async function runCoveringTests(
             progress.report({ message: update.message });
           }
         },
-        token
+        token,
+        { hypothesisId, kind: riskService.getHypotheses().find((item) => item.id === hypothesisId)?.failureCategory }
       );
       const disposition = testRunDisposition(res);
       if (disposition === 'cancelled') {
@@ -139,7 +141,7 @@ async function runCoveringTests(
         return;
       }
       const files = tests.map((test) => test.file);
-      const { conclusion } = await riskService.applyTestRunResult(res.success, files, res.output, hypothesisId);
+      const { conclusion } = await riskService.applyTestRunResult(res.success, files, res.output, hypothesisId, res.environment);
       if (extensionUri && knowledgeService && knowledgeService.isInitialized()) {
         GraphWebviewPanel.createOrShow(extensionUri, knowledgeService);
       }
@@ -215,6 +217,20 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     vscode.commands.registerCommand('failurelens.openKnowledgeGraph', () => {
       GraphWebviewPanel.createOrShow(context.extensionUri, knowledgeService);
+    }),
+    vscode.commands.registerCommand('failurelens.resetKnowledgeGraph', async () => {
+      const confirm = await vscode.window.showWarningMessage(
+        'Reset FailureLens graph and analysis state for this repository? The evidence history (.failurelens/kb.jsonl and logs) is kept.',
+        { modal: true },
+        'Reset Knowledge'
+      );
+      if (confirm !== 'Reset Knowledge') {
+        return;
+      }
+
+      await knowledgeService.resetKnowledge();
+      await riskService.resetState();
+      vscode.window.showInformationMessage('FailureLens: Knowledge graph and analysis state have been completely reset.');
     })
   );
 
@@ -359,30 +375,6 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('failurelens.inspectActiveIncident', () => {
       vscode.commands.executeCommand('workbench.view.extension.failurelens-sidebar');
       vscode.commands.executeCommand('failurelens.views.dashboard.focus');
-    }),
-
-    vscode.commands.registerCommand('failurelens.replayRootCauseInDocker', async (rc?: unknown) => {
-      let rank = 1;
-      let incidentId = 'INC-1042';
-      if (rc && typeof rc === 'object' && 'rank' in rc) {
-        rank = (rc as IncidentRootCause).rank;
-      }
-      await vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-          title: `Docker Runner: Checking replay environment for root cause #${rank}...`,
-          cancellable: false
-        },
-        async () => {
-          const result = await dockerService.replayIncidentInContainer(incidentId, rank);
-          // No replay environment exists in the extension: report not_run, never "verified".
-          vscode.window.showWarningMessage(`Replay of root cause #${rank}: ${result.outcome} — ${result.reason}`);
-        }
-      );
-    }),
-
-    vscode.commands.registerCommand('failurelens.simulateIncident', () => {
-      incidentService.toggleIncidentSimulation();
     })
   );
 

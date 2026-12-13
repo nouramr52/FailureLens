@@ -74,13 +74,10 @@ export class StatusBarProvider implements vscode.Disposable {
     const isReady = this.dockerService.isAvailable();
     if (isReady) {
       this.dockerStatusBarItem.text = '$(vm) Docker: Ready';
-      this.dockerStatusBarItem.tooltip =
-        'Docker is running. No experiment environment is configured, so container experiments report "not run". ' +
-        'Hypothesis test scripts run locally. Click to view logs.';
+      this.dockerStatusBarItem.tooltip = 'Docker + compose available. Python hypothesis tests run in an isolated compose container.';
     } else {
       this.dockerStatusBarItem.text = '$(vm) Docker: Unavailable';
-      this.dockerStatusBarItem.tooltip =
-        'Docker is not running, so container experiments report "not run". Hypothesis test scripts run locally. Click to view logs.';
+      this.dockerStatusBarItem.tooltip = 'Docker unavailable: tests run on the host (not isolated). Click to view logs.';
     }
     this.dockerStatusBarItem.show();
   }

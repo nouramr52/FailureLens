@@ -3,7 +3,6 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { exec, spawn } from 'child_process';
 import { promisify } from 'util';
-import { containerExperimentOutcome, type ContainerExperimentResult } from './experimentOutcome';
 
 const execAsync = promisify(exec);
 
@@ -203,6 +202,55 @@ export interface DockerExecutionResult {
   notRun?: boolean;
   cancelled?: boolean;
   files?: string[];
+  /** Where the tests actually ran. 'host' means not isolated. */
+  environment?: 'container' | 'host';
+}
+
+export interface RunContext {
+  hypothesisId?: string;
+  kind?: string;
+}
+
+const USER_COMPOSE_FILES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
+
+/**
+ * Writes the FailureLens runner stack under .failurelens/. JSON is valid YAML, and absolute
+ * paths keep it correct when layered after the repo's own compose file (whose dir becomes the project dir).
+ */
+export function writeComposeStack(workspace: string, ctx: RunContext = {}): { files: string[]; userCompose: string | null } {
+  const root = workspace.replace(/\\/g, '/');
+  const runnerDir = path.join(workspace, '.failurelens', 'runner');
+  fs.mkdirSync(runnerDir, { recursive: true });
+  const req = path.join(workspace, 'requirements.txt');
+  fs.writeFileSync(path.join(runnerDir, 'requirements.txt'), fs.existsSync(req) ? fs.readFileSync(req) : '');
+  fs.writeFileSync(
+    path.join(runnerDir, 'Dockerfile'),
+    'FROM python:3.12-slim\nCOPY requirements.txt /tmp/requirements.txt\n' +
+      'RUN pip install --no-cache-dir pytest -r /tmp/requirements.txt\nWORKDIR /workspace\n'
+  );
+
+  const userName = USER_COMPOSE_FILES.find((name) => fs.existsSync(path.join(workspace, name)));
+  const userCompose = userName ? path.join(workspace, userName) : null;
+  const runner: Record<string, unknown> = {
+    build: { context: runnerDir.replace(/\\/g, '/') },
+    image: 'failurelens-runner:latest',
+    profiles: ['failurelens'],
+    working_dir: '/workspace',
+    environment: { PYTHONPATH: '/workspace', PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1' },
+    volumes: [{ type: 'bind', source: root, target: '/workspace', read_only: true }]
+  };
+  if (!userCompose) {
+    // No dependency services to reach, so cut the network entirely.
+    runner.network_mode = 'none';
+  }
+  if (ctx.kind === 'RESOURCE_CONTENTION') {
+    // The one hypothesis we can really stress locally: starve the process of CPU and memory.
+    runner.cpus = 0.5;
+    runner.mem_limit = '256m';
+  }
+  const ours = path.join(workspace, '.failurelens', 'compose.failurelens.yml');
+  fs.writeFileSync(ours, JSON.stringify({ services: { runner } }, null, 2));
+  return { files: userCompose ? [userCompose, ours] : [ours], userCompose };
 }
 
 export interface TestRunProgress {
@@ -213,6 +261,7 @@ export interface TestRunProgress {
 export class DockerRunnerService {
   private outputChannel: vscode.OutputChannel;
   private isDockerAvailable: boolean = false;
+  private builtRequirements: string | null = null;
   private onStatusChangedEmitter = new vscode.EventEmitter<boolean>();
   public readonly onStatusChanged = this.onStatusChangedEmitter.event;
 
@@ -224,6 +273,7 @@ export class DockerRunnerService {
   public async checkDockerAvailability(): Promise<boolean> {
     try {
       await execAsync('docker info');
+      await execAsync('docker compose version');
       this.isDockerAvailable = true;
     } catch {
       this.isDockerAvailable = false;
@@ -240,27 +290,12 @@ export class DockerRunnerService {
     this.outputChannel.show(true);
   }
 
-  /**
-   * Requested container validation for one hypothesis.
-   * The extension has no experiment environment of its own, so this never fabricates a
-   * result: no Docker -> not_run; Docker but no experiment setup -> not_run (an `echo`
-   * container is a liveness check, not an experiment). See experimentOutcome.ts.
-   */
-  public async runValidationInContainer(hypothesisId: string): Promise<ContainerExperimentResult> {
-    const timestamp = new Date().toLocaleTimeString();
-    const startedAt = Date.now();
-    const dockerUp = await this.checkDockerAvailability();
-    const result = containerExperimentOutcome(dockerUp, startedAt);
-    this.outputChannel.appendLine(`\n[${timestamp}] Container validation requested: ${hypothesisId}`);
-    this.outputChannel.appendLine(`[${timestamp}] Outcome: not_run — ${result.reason}`);
-    return result;
-  }
-
   private streamCommand(
     command: string,
     cwd: string,
     onLine: (line: string) => void,
-    token?: vscode.CancellationToken
+    token?: vscode.CancellationToken,
+    args?: string[]
   ): Promise<{ code: number | null; output: string; cancelled: boolean }> {
     return new Promise((resolve, reject) => {
       if (token?.isCancellationRequested) {
@@ -268,9 +303,10 @@ export class DockerRunnerService {
         return;
       }
 
-      const child = spawn(command, {
+      // With args we skip the shell, so paths with spaces need no quoting.
+      const child = spawn(command, args ?? [], {
         cwd,
-        shell: true,
+        shell: !args,
         windowsHide: true,
         env: {
           ...process.env,
@@ -347,20 +383,54 @@ export class DockerRunnerService {
     });
   }
 
+  /** Builds the runner image (once per requirements content) and starts repo dependency services. */
+  private async prepareContainer(workspace: string, ctx: RunContext, onLine: (line: string) => void): Promise<string[] | null> {
+    if (!(await this.checkDockerAvailability())) {
+      return null;
+    }
+    const stack = writeComposeStack(workspace, ctx);
+    const fileArgs = stack.files.flatMap((file) => ['-f', file]);
+    const reqText = fs.readFileSync(path.join(workspace, '.failurelens', 'runner', 'requirements.txt'), 'utf8');
+    try {
+      if (this.builtRequirements !== reqText) {
+        onLine('docker compose build runner (first run can take a few minutes)…');
+        const build = await this.streamCommand('docker', workspace, onLine, undefined, ['compose', ...fileArgs, 'build', 'runner']);
+        if (build.code !== 0) {
+          throw new Error('runner image build failed');
+        }
+        this.builtRequirements = reqText;
+      }
+      if (stack.userCompose) {
+        onLine(`Starting dependency services from ${path.basename(stack.userCompose)} (left running)…`);
+        const up = await this.streamCommand('docker', workspace, onLine, undefined, ['compose', ...fileArgs, 'up', '-d']);
+        if (up.code !== 0) {
+          throw new Error('dependency services failed to start');
+        }
+      }
+    } catch (err) {
+      onLine(`Container unavailable (${err instanceof Error ? err.message : err}); falling back to host run.`);
+      return null;
+    }
+    return fileArgs;
+  }
+
   public async runSelectedTests(
     tests: { file: string; runner: 'pytest' | 'npm' }[],
     onProgress?: (update: TestRunProgress) => void,
-    token?: vscode.CancellationToken
+    token?: vscode.CancellationToken,
+    ctx: RunContext = {}
   ): Promise<DockerExecutionResult> {
     this.outputChannel.show(true);
     const timestamp = new Date().toLocaleTimeString();
     const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     const startTime = Date.now();
+    let environment: 'container' | 'host' = 'host';
     const stopped = (output: string, exitCode = 1, extra: Partial<DockerExecutionResult> = {}): DockerExecutionResult => ({
       success: false,
       exitCode,
       output,
       durationMs: Date.now() - startTime,
+      environment,
       ...extra
     });
 
@@ -391,22 +461,45 @@ export class DockerRunnerService {
       npmByPackage.set(owner.dir, list);
     }
 
-    const commands: { command: string; cwd: string; label: string; files: string[] }[] = [];
+    const commands: { command: string; args?: string[]; cwd: string; label: string; files: string[]; container?: string }[] = [];
     if (pytestFiles.length > 0) {
-      const quoted = pytestFiles.map((file) => `"${file}"`).join(' ');
-      commands.push({
-        command: `"${pythonCmd}" -u -m pytest -v --tb=short ${quoted}`,
-        cwd: workspace,
-        label: commandLabel('pytest', pytestFiles),
-        files: pytestFiles
-      });
+      const fileArgs = await this.prepareContainer(workspace, ctx, (line) => this.outputChannel.appendLine(line));
+      if (fileArgs) {
+        const name = `failurelens-run-${Date.now()}`;
+        commands.push({
+          command: 'docker',
+          args: [
+            'compose', ...fileArgs, 'run', '--rm', '--name', name,
+            '-e', `FAILURELENS_HYPOTHESIS_ID=${ctx.hypothesisId ?? ''}`,
+            '-e', `FAILURELENS_HYPOTHESIS_KIND=${ctx.kind ?? ''}`,
+            'runner', 'python', '-u', '-m', 'pytest', '-v', '--tb=short', '-p', 'no:cacheprovider',
+            ...pytestFiles
+          ],
+          cwd: workspace,
+          label: commandLabel('pytest [container]', pytestFiles),
+          files: pytestFiles,
+          container: name
+        });
+      } else {
+        const quoted = pytestFiles.map((file) => `"${file}"`).join(' ');
+        commands.push({
+          command: `"${pythonCmd}" -u -m pytest -v --tb=short ${quoted}`,
+          cwd: workspace,
+          label: commandLabel('pytest [host]', pytestFiles),
+          files: pytestFiles
+        });
+      }
     }
+    // Every part must run in a container for the whole result to count as isolated.
+    environment =
+      commands.length > 0 && commands.every((item) => item.container) && npmByPackage.size === 0 ? 'container' : 'host';
     for (const [cwd, files] of npmByPackage) {
       const quoted = files.map((file) => `"${file}"`).join(' ');
+      // shortcut: npm runs on the host (Windows node_modules won't load in Linux); containerize with an `npm ci` volume if needed.
       commands.push({
         command: `npm test -- ${quoted}`,
         cwd,
-        label: commandLabel('npm test', files),
+        label: commandLabel('npm test [host]', files),
         files
       });
     }
@@ -515,12 +608,19 @@ export class DockerRunnerService {
         reportActivity(line);
       };
 
-      this.outputChannel.appendLine(`[${timestamp}] ${item.command}`);
+      this.outputChannel.appendLine(`[${timestamp}] ${item.command} ${(item.args || []).join(' ')}`);
       this.outputChannel.appendLine(`[${timestamp}] cwd: ${item.cwd}`);
       reportActivity(item.label, true);
+      // Killing the compose CLI can leave the container running.
+      const containerKill = item.container
+        ? token?.onCancellationRequested(() => {
+            spawn('docker', ['rm', '-f', item.container as string], { windowsHide: true });
+          })
+        : undefined;
 
       try {
-        const result = await this.streamCommand(item.command, item.cwd, onLine, token);
+        const result = await this.streamCommand(item.command, item.cwd, onLine, token, item.args);
+        containerKill?.dispose();
         if (result.cancelled || token?.isCancellationRequested) {
           outputs.push(result.output.trim());
           return stopped(outputs.join('\n'), 1, { cancelled: true });
@@ -548,6 +648,7 @@ export class DockerRunnerService {
           flushActivity();
         }
       } catch (err: unknown) {
+        containerKill?.dispose();
         const message = err instanceof Error ? err.message : String(err);
         this.outputChannel.appendLine(message);
         outputs.push(message);
@@ -561,7 +662,8 @@ export class DockerRunnerService {
       exitCode: unassigned.length === 0 ? 0 : 1,
       output: outputs.join('\n'),
       durationMs: Date.now() - startTime,
-      files: tests.map((test) => test.file)
+      files: tests.map((test) => test.file),
+      environment
     };
   }
 
@@ -578,20 +680,5 @@ export class DockerRunnerService {
       return { success: false, exitCode: 1, output: 'No test scripts found in the workspace.', durationMs: 0, files: [], notRun: true };
     }
     return this.runSelectedTests(tests, onProgress, token);
-  }
-
-  /**
-   * Requested root-cause replay. Like runValidationInContainer, the extension has no replay
-   * environment, so it reports not_run instead of a made-up "verified" reproduction.
-   */
-  public async replayIncidentInContainer(incidentId: string, rootCauseRank: number): Promise<ContainerExperimentResult> {
-    const timestamp = new Date().toLocaleTimeString();
-    const startedAt = Date.now();
-    const dockerUp = await this.checkDockerAvailability();
-    const result = containerExperimentOutcome(dockerUp, startedAt);
-    this.outputChannel.show(true);
-    this.outputChannel.appendLine(`\n[${timestamp}] Replay requested: root cause #${rootCauseRank} of ${incidentId}`);
-    this.outputChannel.appendLine(`[${timestamp}] Outcome: not_run — ${result.reason}`);
-    return result;
   }
 }
