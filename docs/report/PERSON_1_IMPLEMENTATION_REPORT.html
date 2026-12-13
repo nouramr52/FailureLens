@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FailureLens — Person 1 Implementation Report</title>
+<!--
+  Source of docs/PERSON_1_IMPLEMENTATION_REPORT.pdf.
+  To regenerate the PDF after editing (run from the repository root):
+    & "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --no-pdf-header-footer `
+      --print-to-pdf="$PWD\docs\PERSON_1_IMPLEMENTATION_REPORT.pdf" "$PWD\docs\report\PERSON_1_IMPLEMENTATION_REPORT.html"
+-->
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  :root { --ink:#0f172a; --muted:#475569; --line:#cbd5e1; --blue:#1d4ed8; --cyan:#0e7490; --soft:#eff6ff; --ok:#047857; --warn:#b45309; --bad:#b91c1c; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 20pt; margin: 0 0 10px; color: var(--blue); page-break-after: avoid; }
+  h2 { font-size: 14pt; margin: 22px 0 8px; color: var(--ink); border-bottom: 2px solid var(--blue); padding-bottom: 3px; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; color: var(--cyan); page-break-after: avoid; }
+  p { margin: 6px 0; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 9.3pt; background: #f1f5f9; padding: 0 3px; border-radius: 3px; }
+  pre { font-family: Consolas, monospace; font-size: 8.8pt; background: #0f172a; color: #e2e8f0; padding: 10px 12px; border-radius: 6px; white-space: pre-wrap; page-break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.4pt; page-break-inside: auto; }
+  th, td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #e2e8f0; }
+  tr { page-break-inside: avoid; }
+  .chapter { page-break-before: always; }
+  .step { border-left: 4px solid var(--blue); background: #f8fafc; padding: 8px 12px; margin: 10px 0 14px; page-break-inside: avoid; }
+  .step h3 { margin-top: 2px; }
+  .step dl { margin: 4px 0; display: grid; grid-template-columns: 150px 1fr; gap: 3px 10px; }
+  .step dt { font-weight: 600; color: var(--muted); }
+  .step dd { margin: 0; }
+  .note { border: 1px solid #fcd34d; background: #fffbeb; padding: 7px 10px; border-radius: 6px; margin: 8px 0; page-break-inside: avoid; }
+  .ok { color: var(--ok); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; }
+  figure { margin: 10px 0 16px; page-break-inside: avoid; }
+  figure img { width: 100%; max-height: 205mm; object-fit: contain; object-position: top; border: 1px solid var(--line); border-radius: 4px; }
+  figcaption { font-size: 9pt; color: var(--muted); margin-top: 3px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  /* cover */
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+  .cover .band { background: linear-gradient(135deg,#0b1222,#1d4ed8); color: #fff; padding: 40px 34px; border-radius: 10px; margin-top: 30mm; }
+  .cover .band .kicker { color: #67e8f9; letter-spacing: 2px; font-size: 10pt; font-weight: 600; }
+  .cover .band h1 { color: #fff; font-size: 30pt; margin: 10px 0 6px; }
+  .cover .band p { color: #cbd5e1; font-size: 12pt; margin: 0; }
+  .cover table td { border: none; padding: 3px 0; font-size: 10.5pt; }
+  .cover table td:first-child { width: 140px; color: var(--muted); }
+  .toc ol { padding-left: 20px; } .toc li { margin: 3px 0; }
+  .toc a { color: var(--ink); text-decoration: none; }
+  ul { margin: 4px 0 8px; padding-left: 20px; } li { margin: 2px 0; }
+  .tree { font-family: Consolas, monospace; font-size: 8.8pt; background: #f8fafc; border: 1px solid var(--line); padding: 10px 12px; white-space: pre; line-height: 1.4; page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER ============================== -->
+<section class="cover">
+  <div class="band">
+    <div class="kicker">FAILURELENS · GRADUATION PROJECT</div>
+    <h1>Person 1 Implementation Report</h1>
+    <p>Website, tiny demo services and the VS Code extension correction, explained step by step.</p>
+  </div>
+  <div>
+    <table>
+      <tr><td>Project</td><td>FailureLens: an AI-driven software reliability and decision-support platform</td></tr>
+      <tr><td>Role</td><td>Person 1 — screens and user interaction</td></tr>
+      <tr><td>Repository branch</td><td><code>sherry</code> (changes are not committed yet; see Section 11)</td></tr>
+      <tr><td>Date</td><td>13 December 2026</td></tr>
+      <tr><td>Status in one line</td><td>The four analysis sections, sign-up/sign-in forms, demo services and the extension fix are implemented and tested. Real data depends on Persons 2–5.</td></tr>
+    </table>
+    <p style="color:var(--muted);font-size:9pt;margin-top:14px">Everything marked <b>DEMO DATA</b> in this report is example data shown by the website. It is not a real analysis, prediction or experiment result.</p>
+  </div>
+</section>
+
+<!-- ============================== TOC ============================== -->
+<section class="toc">
+  <h1>Contents</h1>
+  <ol>
+    <li><a href="#s1">Introduction</a></li>
+    <li><a href="#s2">Initial project state</a></li>
+    <li><a href="#s3">Step-by-step implementation</a></li>
+    <li><a href="#s4">Frontend screens</a></li>
+    <li><a href="#s5">Demo services</a></li>
+    <li><a href="#s6">VS Code extension correction</a></li>
+    <li><a href="#s7">Code structure</a></li>
+    <li><a href="#s8">How to run the project</a></li>
+    <li><a href="#s9">Integration with other team members</a></li>
+    <li><a href="#s10">Completion checklist</a></li>
+    <li><a href="#s11">Remaining work</a></li>
+    <li><a href="#s12">Final summary</a></li>
+  </ol>
+  <h3>How to read this report</h3>
+  <ul>
+    <li><b>Implemented</b> means the code exists in the repository and was tested on 13 December 2026. The test is named next to it.</li>
+    <li><b>Planned / depends on</b> means another team member must deliver something first. Those items are never shown as finished.</li>
+    <li>File paths are relative to the repository root, <code>C:\FailureLens</code>.</li>
+  </ul>
+</section>
+
+<!-- ============================== 1 ============================== -->
+<section class="chapter" id="s1">
+  <h1>1. Introduction</h1>
+  <h3>What FailureLens is</h3>
+  <p>FailureLens helps a development team decide whether a code change is safe to release. For a change, it:</p>
+  <ol>
+    <li>reads what changed;</li>
+    <li>works out which components are affected;</li>
+    <li>writes failure hypotheses ("this could break because…");</li>
+    <li>shows a machine-learning risk score (Model A);</li>
+    <li>tests the risky hypothesis in a controlled experiment;</li>
+    <li>supports a human release decision.</li>
+  </ol>
+
+  <h3>The milestone example</h3>
+  <p>The team's current milestone is one working example:</p>
+  <ul>
+    <li><b>Checkout calls Payment.</b></li>
+    <li>One commit lowers Checkout's timeout for Payment from <b>5 seconds to 1 second</b>.</li>
+    <li>FailureLens analyses that commit and shows a Model A commit-defect prediction.</li>
+    <li>It describes the hypothesis <i>"Checkout may time out when Payment takes longer than 1 second"</i>.</li>
+    <li>It shows the result of a real experiment that delays Payment by 1.5 seconds.</li>
+  </ul>
+
+  <h3>What Person 1 is responsible for</h3>
+  <table>
+    <tr><th>Area</th><th>Person 1's job</th></tr>
+    <tr><td>Website</td><td>Four connected sections inside one analysis view: <b>Analysis, Hypotheses, Experiments, Release</b>. Also loading, empty, missing-data and error messages; one API-client module; example data in one file labelled DEMO DATA; the selected analysis kept across screens.</td></tr>
+    <tr><td>Sign-up / sign-in</td><td>Forms with frontend validation only. The backend has no authentication yet.</td></tr>
+    <tr><td>Tiny demo services</td><td>Payment with <code>/pay</code>; Checkout that calls Payment by URL with a configurable timeout; a 5-second version and a 1-second version.</td></tr>
+    <tr><td>Extension correction</td><td>The VS Code extension must report <code>not_run</code> when nothing executed, and must never save invented Confirmed/Rejected evidence.</td></tr>
+  </table>
+
+  <h3>How Person 1's work connects to the rest</h3>
+<pre>
+ Person 3 (analysis)  ──► Person 2 (FastAPI + PostgreSQL) ──► Person 1 website  (Analysis / Hypotheses tabs)
+ Person 5 (Model A)   ──► Person 2                          ──► Person 1 website  (Model A card)
+ Person 4 (experiment)──► Person 2                          ──► Person 1 website  (Experiments tab)
+ Person 1 demo-shop services ──► Person 4 puts them in containers, adds the 1.5 s fault and measures
+ Person 1 extension fix: the extension no longer pretends to have run experiments
+</pre>
+  <p>Person 1 <b>displays</b> the records that the others produce. Person 1 does not create analysis, predictions, experiment results or backend endpoints.</p>
+</section>
+
+<!-- ============================== 2 ============================== -->
+<section class="chapter" id="s2">
+  <h1>2. Initial project state</h1>
+  <p>This is the state at the start of this assignment, found by inspecting the repository, the task document and the screenshots.</p>
+  <h3>Files that already existed</h3>
+  <table>
+    <tr><th>Path</th><th>What it was</th><th>Owner</th></tr>
+    <tr><td><code>web/</code></td><td>The React website from Person 1's earlier work. It already had the analysis view with seven tabs, the dark Stitch design, the sign-in/sign-up forms, the API client, demo data and 50 tests.</td><td>Person 1</td></tr>
+    <tr><td><code>backend/</code></td><td>FastAPI v1 API with projects, analyses, hypotheses, experiment runs and risk predictions.</td><td>Person 2</td></tr>
+    <tr><td><code>extension/</code></td><td>VS Code extension (dashboard, graph, Docker runner, risk services).</td><td>Team</td></tr>
+    <tr><td><code>samples/checkout/</code></td><td>A small connection-pool sample used by <code>tests/test_change_impact.py</code>. Not an HTTP service, and there was no Payment service.</td><td>Persons 3/4 tests</td></tr>
+    <tr><td><code>src/engine</code>, <code>extension/engine</code></td><td>Graph/impact engine (Graphify).</td><td>Person 4</td></tr>
+  </table>
+
+  <h3>Already working</h3>
+  <ul>
+    <li>All four sections existed as tabs, with loading, empty, error and "Unavailable" states.</li>
+    <li>Experiment progress was already separate from outcome, and all four outcomes had labels.</li>
+    <li>Release recommendation and human approval were separate; approval was labelled as not being deployment.</li>
+    <li>Sign-up and sign-in validation, with a FRONTEND ONLY notice instead of a fake login.</li>
+    <li>The selected analysis ID was kept between screens (the "Active • ANL-4092" chip).</li>
+  </ul>
+
+  <h3>Person 1 tasks that were missing or partly done</h3>
+  <table>
+    <tr><th>#</th><th>Gap</th><th>Why it mattered</th></tr>
+    <tr><td>1</td><td>The Analysis section had no Model A card (score, threshold, label, version and limitation). That card was only on the separate Risk tab.</td><td>The task sheet asks for the Model A card inside the Analysis section.</td></tr>
+    <tr><td>2</td><td>The old/new timeout appeared only inside a sentence.</td><td>"Old/new timeout" is a named field in the task sheet.</td></tr>
+    <tr><td>3</td><td>The demo timeout hypothesis was labelled <b>"Suspected (AI)"</b>.</td><td>The milestone hypothesis is written manually and must not be labelled AI-generated.</td></tr>
+    <tr><td>4</td><td>The demo experiment used a 180 ms delay, but the hypothesis and test specify 1.5 s.</td><td>The demo data contradicted itself.</td></tr>
+    <tr><td>5</td><td>There was no link from a hypothesis back to its analysis.</td><td>The task asks to link the hypothesis to the Analysis and to the experiment.</td></tr>
+    <tr><td>6</td><td>No Payment / Checkout HTTP services.</td><td>Person 4 needs them to run the experiment.</td></tr>
+    <tr><td>7</td><td>The extension invented validation results (Section 6).</td><td>False evidence could reach the release decision.</td></tr>
+    <tr><td>8</td><td>No <code>web/README.md</code>.</td><td>The hand-over list asks for a README.</td></tr>
+  </table>
+</section>
+
+<!-- ============================== 3 ============================== -->
+<section class="chapter" id="s3">
+  <h1>3. Step-by-step implementation</h1>
+  <p>Each step uses the same five questions. Steps 1–5 are website changes, Step 6 is the demo services, Step 7 is the extension and Step 8 is documentation.</p>
+
+  <div class="step"><h3>Step 1 — Model A card in the Analysis section</h3><dl>
+    <dt>1. What was done?</dt><dd>A reusable card shows Model A's <b>score, threshold, predicted label, model version</b> and the mandatory sentence <i>"Commit-defect baseline trained/evaluated on ApacheJIT; not validated on demo-shop."</i> It is placed on the Analysis Overview under the Investigation Pipeline. The Risk (Model A) tab uses the same card in full size, which adds the feature values, scope and commit.</dd>
+    <dt>2. Why was it needed?</dt><dd>The task sheet lists the Model A card as part of the Analysis section. Sharing one component means the two places can never disagree.</dd>
+    <dt>3. Files</dt><dd>New: <code>web/src/features/risk/ModelAPredictionCard.tsx</code>. Changed: <code>web/src/features/analysis/OverviewTab.tsx</code> and <code>web/src/features/risk/RiskTab.tsx</code> (now uses the card).</dd>
+    <dt>4. How does it work?</dt><dd>The card receives the latest <code>RiskPrediction</code> for the analysis' snapshot, loaded from <code>GET /api/v1/risk_predictions?snapshot_id=…</code>. It only displays the stored values; it never calculates a score. With no prediction it says <b>"Unavailable — not the same as zero risk."</b></dd>
+    <dt>5. How to test</dt><dd>Open <code>/analysis/ANL-4092/overview</code> in demo mode. Automated: the test "shows the Model A card … on the Analysis overview" (<code>web/src/test/flows/navigation.test.tsx</code>) and the live test with no prediction, which expects "Unavailable" twice (<code>liveData.test.tsx</code>).</dd>
+  </dl></div>
+
+  <div class="step"><h3>Step 2 — Old → new timeout and commit range</h3><dl>
+    <dt>1. What was done?</dt><dd>The Change Summary now shows the commit range (<code>base → head</code>, snapshot) and a tile reading "<code>TIMEOUTS.PAYMENT_GATEWAY_MS</code> Old <s>5000 ms</s> → New <b>1000 ms</b>".</dd>
+    <dt>2. Why was it needed?</dt><dd>Old and new timeout are required fields. The tile makes the risky change visible at a glance.</dd>
+    <dt>3. Files</dt><dd><code>web/src/features/analysis/OverviewTab.tsx</code> (<code>SettingChange</code>, <code>withUnit</code>).</dd>
+    <dt>4. How does it work?</dt><dd>It reads <code>change_set.diff_details.parameter / old_value / new_value</code>, which Person 3 provides. When the setting name ends in <code>_MS</code>, " ms" is added to a bare number. If the fields are missing, the tile is not shown.</dd>
+    <dt>5. How to test</dt><dd>The Overview shows the tile. The automated test looks for the label "changed from 5000 ms to 1000 ms".</dd>
+  </dl></div>
+
+  <div class="step"><h3>Step 3 — Manual hypothesis, never "AI"</h3><dl>
+    <dt>1. What was done?</dt><dd>The demo hypotheses are now recorded as <code>source: 'manual'</code> and display "Source: Manual". A single helper, <code>isAiSource()</code>, decides whether a source is AI. It matches "ai" only as a separate word, so words such as "maintainer" are never treated as AI. The dashboard activity text now says "Engineer recorded 2 manual hypotheses".</dd>
+    <dt>2. Why was it needed?</dt><dd>The task sheet says: <i>"Do not label it AI-generated."</i></dd>
+    <dt>3. Files</dt><dd><code>web/src/demo/demoData.ts</code>, <code>web/src/domain/labels.ts</code> (<code>isAiSource</code>), <code>web/src/features/hypotheses/HypothesesTab.tsx</code> and <code>web/src/features/dashboard/DashboardSections.tsx</code>.</dd>
+    <dt>4. How does it work?</dt><dd>The <code>source</code> text comes from the backend record. Only a source that really is AI shows "Suspected (AI)"; anything else is shown as written.</dd>
+    <dt>5. How to test</dt><dd>The test "labels the milestone timeout hypothesis as manual…" checks that "Source: Manual" appears and "Suspected (AI)" does not.</dd>
+  </dl></div>
+
+  <div class="step"><h3>Step 4 — Hypothesis ↔ Analysis ↔ Experiment links</h3><dl>
+    <dt>1. What was done?</dt><dd>Each hypothesis card now shows "From analysis ANL-4092", linking to the analysis overview. The existing experiment chips, e.g. "EXP-214 · Observed", link to that run on the Experiments tab.</dd>
+    <dt>2. Why was it needed?</dt><dd>The task says to link the hypothesis to the Analysis and to the experiment.</dd>
+    <dt>3. Files</dt><dd><code>web/src/features/hypotheses/HypothesesTab.tsx</code>.</dd>
+    <dt>4. How does it work?</dt><dd>The links are built from <code>analysis_id</code> and from experiment runs whose <code>hypothesis_id</code> matches the hypothesis.</dd>
+    <dt>5. How to test</dt><dd>The same automated test checks both link targets: <code>/analysis/ANL-4092/overview</code> and <code>/analysis/ANL-4092/validation#run-EXP-214</code>.</dd>
+  </dl></div>
+
+  <div class="step"><h3>Step 5 — Consistent demo experiment</h3><dl>
+    <dt>1. What was done?</dt><dd>The demo experiment EXP-214 now injects a 1500 ms Payment delay, matching the hypothesis and its proposed test. Its activation check and runner log now match that delay as well.</dd>
+    <dt>2. Why was it needed?</dt><dd>Example data must not contradict itself. It is still example data and is labelled DEMO DATA everywhere.</dd>
+    <dt>3. Files</dt><dd><code>web/src/demo/demoData.ts</code>.</dd>
+    <dt>4. How does it work?</dt><dd>Only the example values changed. The Experiments screen shows whatever record it receives.</dd>
+    <dt>5. How to test</dt><dd>Open the Experiments (Staging Validation) tab: "latency_ms: 1500" and "downstream delay 1512ms" appear.</dd>
+  </dl></div>
+
+  <div class="step"><h3>Step 6 — Tiny Payment and Checkout services</h3><dl>
+    <dt>1. What was done?</dt><dd>Two small HTTP services were written. Payment provides <code>POST /pay</code> and Checkout provides <code>POST /checkout</code>, which calls Payment by URL with a configurable timeout. Each has <code>/health</code>. There are 8 tests and a README. Details in Section 5.</dd>
+    <dt>2. Why was it needed?</dt><dd>Person 4's experiment needs a real Checkout → Payment call to slow down, and Person 3 needs a real 5 s → 1 s commit to analyse.</dd>
+    <dt>3. Files</dt><dd>New: <code>demo-shop/payment/app.py</code>, <code>demo-shop/checkout/app.py</code>, <code>demo-shop/checkout/config.py</code>, <code>demo-shop/tests/test_services.py</code> and <code>demo-shop/README.md</code>.</dd>
+    <dt>4. How does it work?</dt><dd>See Section 5.</dd>
+    <dt>5. How to test</dt><dd><code>python -m unittest discover -s demo-shop/tests -v</code> (8 tests pass), plus the manual <code>curl</code> checks in Section 5.</dd>
+  </dl></div>
+
+  <div class="step"><h3>Step 7 — Extension reports <code>not_run</code> instead of invented results</h3><dl>
+    <dt>1. What was done?</dt><dd>All fake validation and replay paths were removed. A new outcome module and a <code>NOT_RUN</code> status were added, the callers were updated, and the misleading status-bar and chat text was corrected. Details in Section 6.</dd>
+    <dt>2. Why was it needed?</dt><dd>The extension could save "Confirmed" or "Rejected" when nothing had run.</dd>
+    <dt>3. Files</dt><dd>New: <code>extension/src/services/experimentOutcome.ts</code> and <code>extension/src/test/experimentOutcome.test.ts</code>. Changed: <code>extension/src/services/dockerRunnerService.ts</code>, <code>extension/src/extension.ts</code>, <code>extension/src/types/index.ts</code>, <code>extension/src/services/riskAnalysisService.ts</code> (one line), <code>extension/src/providers/treeViews.ts</code>, <code>dashboardWebviewProvider.ts</code>, <code>chatWebviewProvider.ts</code> and <code>statusBarProvider.ts</code>.</dd>
+    <dt>4. How does it work?</dt><dd>See Section 6.</dd>
+    <dt>5. How to test</dt><dd>Compile with <code>npm run compile</code> in <code>extension/</code> (passes). The 4 unit tests pass with Node's test runner (Section 6).</dd>
+  </dl></div>
+
+  <div class="step"><h3>Step 8 — README and documentation</h3><dl>
+    <dt>1. What was done?</dt><dd>Added <code>web/README.md</code>. Updated <code>docs/FRONTEND_IMPLEMENTATION.md</code> (new card, test count) and <code>docs/FRONTEND_BUILD_GUIDE.md</code>. Wrote this report, with <code>docs/report/PERSON_1_IMPLEMENTATION_REPORT.html</code> as its editable source and <code>docs/report/screenshots/</code> holding the images.</dd>
+    <dt>2. Why was it needed?</dt><dd>The hand-over requires a README, and teammates need to know where things are.</dd>
+    <dt>3. Files</dt><dd>As listed above.</dd>
+    <dt>4. How does it work?</dt><dd>The PDF is printed from the HTML source with Microsoft Edge in headless mode; the command is at the top of the HTML file.</dd>
+    <dt>5. How to test</dt><dd>Open the PDF.</dd>
+  </dl></div>
+</section>
+
+<!-- ============================== 4 ============================== -->
+<section class="chapter" id="s4">
+  <h1>4. Frontend screens</h1>
+  <p>All four sections live in one analysis view at <code>/analysis/&lt;analysis ID&gt;/…</code>. The header shows the analysis ID, status, project, commit and snapshot, plus a data-source pill (DEMO DATA or LIVE). The tabs follow the Stitch design:</p>
+  <ul>
+    <li><b>Analysis</b> = Overview, Code Changes, Dependencies and Risk (Model A).</li>
+    <li><b>Hypotheses</b> = Hypotheses.</li>
+    <li><b>Experiments</b> = Staging Validation (the name used in the design).</li>
+    <li><b>Release</b> = Release Decision.</li>
+  </ul>
+  <p>Every tab ends with "← previous / Next →" links, and the selected analysis stays active on every screen through the "Active • ID" chip.</p>
+  <p>Screenshots below were taken on 13 December 2026 at 1440 px width, in demo mode (<code>npm run dev:demo</code>), so every value shown is labelled <b>DEMO DATA</b>.</p>
+
+  <h3>4.1 Analysis</h3>
+  <table>
+    <tr><th>Purpose</th><td>Show what changed and what it affects, before any test runs.</td></tr>
+    <tr><th>Main components</th><td><code>AnalysisLayout</code> (header + tabs), <code>OverviewTab</code> (Investigation Pipeline, Model A card, warnings, Change Summary with the timeout tile, affected components), <code>CodeChangesTab</code> (changed files and diff), <code>DependenciesTab</code> + <code>DependencyGraph</code>, <code>RiskTab</code> + <code>ModelAPredictionCard</code>.</td></tr>
+    <tr><th>Information</th><td>Project and commit (base → head), snapshot, changed files with +/− lines, old/new timeout, affected components with their role and reasons, relationships, warnings, dependency graph (when relationships exist), and Model A score, threshold, label, version and limitation.</td></tr>
+    <tr><th>Interactions</th><td>Tabs; component chips; select a node in the graph to see its relationships; links to hypotheses, the graph and the Model A details.</td></tr>
+    <tr><th>Files</th><td><code>web/src/pages/analysis/AnalysisLayout.tsx</code>, <code>web/src/features/analysis/*</code>, <code>web/src/features/dependencies/*</code>, <code>web/src/features/risk/*</code>, <code>web/src/domain/analysisView.ts</code>.</td></tr>
+    <tr><th>Backend data</th><td><code>GET /api/v1/analyses/{id}</code>: an analysis bundle with change_set, snapshot, components, relationships, reasons, warnings and hypotheses (Person 2 stores it; Person 3 produces it). <code>GET /api/v1/risk_predictions?snapshot_id=</code> (Person 5's prediction, stored by Person 2).</td></tr>
+  </table>
+  <figure><img src="screenshots/01-analysis-overview.png"><figcaption>Figure 1 — Analysis Overview: pipeline, Model A card with limitation, warnings, old → new timeout, affected components (DEMO DATA).</figcaption></figure>
+  <figure><img src="screenshots/02-analysis-code-changes.png"><figcaption>Figure 2 — Code Changes: changed files and diff.</figcaption></figure>
+  <figure><img src="screenshots/03-analysis-dependencies.png"><figcaption>Figure 3 — Dependencies: affected components and their relationships as a graph.</figcaption></figure>
+  <figure><img src="screenshots/04-analysis-risk-model-a.png"><figcaption>Figure 4 — Risk (Model A): the full card with features, scope and commit. Production failure risk stays "Unknown".</figcaption></figure>
+
+  <h3>4.2 Hypotheses</h3>
+  <table>
+    <tr><th>Purpose</th><td>Describe what could fail and how it will be tested.</td></tr>
+    <tr><th>Main components</th><td><code>HypothesesTab</code>, <code>OutcomeBadge</code>.</td></tr>
+    <tr><th>Information</th><td>Title/scenario, component, conditions (e.g. injected latency 1500 ms, configured timeout 1000 ms), proposed test, source ("Source: Manual"), link to the analysis, linked experiment runs with their outcome.</td></tr>
+    <tr><th>Interactions</th><td>Open the analysis; open the linked experiment.</td></tr>
+    <tr><th>Files</th><td><code>web/src/features/hypotheses/HypothesesTab.tsx</code>, <code>web/src/domain/labels.ts</code>.</td></tr>
+    <tr><th>Backend data</th><td><code>GET /api/v1/hypotheses?analysis_id=</code> (Person 3's manual hypothesis, stored by Person 2) and <code>GET /api/v1/experiment_runs</code>.</td></tr>
+  </table>
+  <figure><img src="screenshots/05-hypotheses.png"><figcaption>Figure 5 — Hypotheses: the manual timeout hypothesis, its analysis link and its experiment (DEMO DATA).</figcaption></figure>
+
+  <h3>4.3 Experiments (Staging Validation tab)</h3>
+  <table>
+    <tr><th>Purpose</th><td>Show the evidence: what was tested, how, and what happened.</td></tr>
+    <tr><th>Main components</th><td><code>ValidationTab</code>, <code>OutcomeBadge</code>, <code>KeyValueList</code>.</td></tr>
+    <tr><th>Information</th><td>Run ID, tested snapshot, configuration and workload, injected fault, baseline vs fault measurements, fault-activation check (verified / not verified), cleanup status, outcome, artifacts, runner log.</td></tr>
+    <tr><th>Progress vs outcome</th><td>"Execution progress" (readiness → baseline → activation → fault workload → cleanup) is a separate block from "Outcome". The four outcomes each have their own label and explanation: <b>Observed</b>, <b>Not observed</b>, <b>Inconclusive</b>, <b>Not run</b>. "Not run" is never shown as passed or failed.</td></tr>
+    <tr><th>Interactions</th><td>"Start experiment" is <b>disabled</b> and labelled unavailable, because starting runs needs a backend job endpoint that does not exist.</td></tr>
+    <tr><th>Files</th><td><code>web/src/features/validation/ValidationTab.tsx</code>, <code>OutcomeBadge.tsx</code>, <code>web/src/domain/labels.ts</code> (<code>OUTCOME_LABELS</code>).</td></tr>
+    <tr><th>Backend data</th><td><code>GET /api/v1/experiment_runs?hypothesis_id=</code> (Person 4's ExperimentRun, stored by Person 2). Progress needs a job-status endpoint (not available yet; demo only).</td></tr>
+  </table>
+  <figure><img src="screenshots/06-experiments.png"><figcaption>Figure 6 — Experiments: EXP-214 Observed (activation verified, cleanup verified) and EXP-215 Not run (nothing executed), both DEMO DATA.</figcaption></figure>
+
+  <h3>4.4 Release</h3>
+  <table>
+    <tr><th>Purpose</th><td>Support a human decision without making it.</td></tr>
+    <tr><th>Main components</th><td><code>ReleaseTab</code> with three separate parts: <b>Recommendation</b> (decision + reasons + evidence + untested items), <b>Human Approval</b> (form) and <b>Deployment Status</b>.</td></tr>
+    <tr><th>Information</th><td>Recommendation and reasons, evidence links, untested items; engineer approval separately; deployment status "Not deployed".</td></tr>
+    <tr><th>Interactions</th><td>Approval form: decision (required), justification (at least 15 characters), and a required box "I understand that approval records a decision only; it does not deploy anything". The button is labelled <b>"Record decision (demo)"</b> and saves nothing.</td></tr>
+    <tr><th>Rules kept</th><td>Release safety is never calculated from Model A in the browser. Approval is never shown as deployment.</td></tr>
+    <tr><th>Files</th><td><code>web/src/features/release/ReleaseTab.tsx</code>, <code>web/src/api/services/demoOnlyServices.ts</code> (<code>getReleaseDecision</code>).</td></tr>
+    <tr><th>Backend data</th><td>None yet: the backend has no release endpoint, so this section is labelled DEMO DATA (allowed by the task sheet).</td></tr>
+  </table>
+  <figure><img src="screenshots/07-release.png"><figcaption>Figure 7 — Release: recommendation, separate human approval, deployment status (DEMO DATA).</figcaption></figure>
+
+  <h3>4.5 Sign-in and sign-up (frontend validation only)</h3>
+  <table>
+    <tr><th>Form</th><th>Fields and rules</th></tr>
+    <tr><td>Sign in (<code>/login</code>)</td><td>Email (required, valid format), password (required, show/hide). Errors appear when you leave a field. The button stays disabled until both fields are valid. There are links to sign-up and "Forgot password".</td></tr>
+    <tr><td>Sign up (<code>/signup</code>)</td><td>Full name (required), email (required, valid format), password (required, at least 8 characters, upper- and lower-case letters, a number, with a strength meter and checklist, show/hide), confirm password (must match; checked while typing). The button stays disabled until all fields are valid.</td></tr>
+    <tr><td>Result</td><td>The backend has no sign-up or sign-in endpoints, so a valid form shows a <b>FRONTEND ONLY</b> notice: "Details passed validation … No account was created" (or "You are not signed in"). Passwords are cleared and never stored in localStorage, sessionStorage or cookies.</td></tr>
+    <tr><td>Files</td><td><code>web/src/pages/auth/*</code>, <code>web/src/hooks/useValidatedForm.ts</code>, <code>web/src/utils/validation.ts</code> (20 unit tests), <code>web/src/api/services/authService.ts</code>.</td></tr>
+  </table>
+  <div class="two">
+    <figure><img src="screenshots/09-login-validation.png"><figcaption>Figure 8 — Sign in: invalid email after leaving the field; button disabled.</figcaption></figure>
+    <figure><img src="screenshots/10-signup-validation.png"><figcaption>Figure 9 — Sign up: required, email, length and match errors; strength meter.</figcaption></figure>
+  </div>
+  <figure><img src="screenshots/12-signup-frontend-only.png" style="max-height:120mm"><figcaption>Figure 10 — Sign up with valid test values: FRONTEND ONLY, no account created, passwords cleared.</figcaption></figure>
+
+  <h3>4.6 States and responsive layout</h3>
+  <ul>
+    <li><b>Loading:</b> a spinner with a label. <b>Empty:</b> explains what would create the data. <b>Error:</b> a readable message with a Retry button. <b>Missing prediction:</b> "Unavailable", never zero.</li>
+    <li>A failed live request is shown as an error. It is <b>never</b> replaced with demo data (tested in <code>liveData.test.tsx</code>).</li>
+    <li>Responsive check (13 Dec 2026): the 7 analysis tabs plus sign-in and sign-up were loaded at <b>375, 768, 1024, 1366, 1440 and 1920 px</b>. None was wider than the screen. Wide graphs and tables scroll inside their own card.</li>
+  </ul>
+</section>
+
+<!-- ============================== 5 ============================== -->
+<section class="chapter" id="s5">
+  <h1>5. Demo services</h1>
+  <p>The folder is <code>demo-shop/</code>. It uses only the Python standard library (Python 3.10+), so there is nothing to install, and Person 4 can put each service in a minimal Python container.</p>
+  <table>
+    <tr><th>Service</th><th>File</th><th>Port</th><th>Endpoints</th></tr>
+    <tr><td>Payment</td><td><code>demo-shop/payment/app.py</code></td><td>8002</td><td><code>POST /pay {"amount": 12}</code> → <code>200 {"status":"paid","payment_id":"pay-…","amount":12}</code>; <code>400</code> for bad input; <code>GET /health</code></td></tr>
+    <tr><td>Checkout</td><td><code>demo-shop/checkout/app.py</code></td><td>8001</td><td><code>POST /checkout</code> → calls Payment <code>/pay</code> by URL. <code>200 completed</code>; <code>504 payment_timeout</code> if Payment is slower than the timeout; <code>502</code> if Payment is unreachable or errors. <code>GET /health</code> reports the active timeout and Payment URL.</td></tr>
+  </table>
+
+  <h3>Configurable timeout and the two Git versions</h3>
+  <ul>
+    <li><code>demo-shop/checkout/config.py</code> contains <code>PAYMENT_TIMEOUT_SECONDS = 5.0</code>. This is the line the demo commit changes.</li>
+    <li><b>Original version:</b> <code>5.0</code>. <b>Modified version:</b> a second commit that changes only that line to <code>1.0</code>.</li>
+    <li>Environment overrides: <code>CHECKOUT_PAYMENT_TIMEOUT_SECONDS</code>, <code>PAYMENT_URL</code>, <code>CHECKOUT_PORT</code> and <code>PAYMENT_PORT</code>.</li>
+    <li>The default Payment URL is <code>http://127.0.0.1:8002</code>. "localhost" was avoided because on Windows it first tries IPv6, which added about 2 seconds per call in our test. With the 1-second version, every checkout would then have timed out even with a fast Payment.</li>
+  </ul>
+  <div class="note"><b>Status of the two commits:</b> the 5-second version is written but <b>not committed yet</b>. Committing it, and then committing the 1-second change, needs the repository owner's go-ahead (Section 11).</div>
+
+  <h3>How to start them</h3>
+<pre>cd demo-shop
+python payment/app.py          # terminal 1
+python checkout/app.py         # terminal 2
+# or, for the 1-second behaviour without editing the file:
+$env:CHECKOUT_PAYMENT_TIMEOUT_SECONDS="1"; python checkout/app.py</pre>
+
+  <h3>How to verify the endpoints</h3>
+<pre>curl.exe -s http://127.0.0.1:8002/health
+curl.exe -s -X POST http://127.0.0.1:8001/checkout -H "Content-Type: application/json" -d '{\"amount\": 12}'
+curl.exe -s http://127.0.0.1:8001/health</pre>
+  <p>Actual results on 13 December 2026:</p>
+<pre>{"service": "payment", "status": "ok"}
+{"status": "paid", "payment_id": "pay-8461d87ff29f", "amount": 12}
+{"service": "checkout", "status": "ok", "payment_url": "http://127.0.0.1:8002", "payment_timeout_seconds": 1.0}
+{"status": "completed", "payment": {"status": "paid", ... "amount": 12}, "payment_ms": 31}</pre>
+
+  <h3>Automated tests (8, all passing)</h3>
+<pre>python -m unittest discover -s demo-shop/tests -v
+Ran 8 tests ... OK</pre>
+  <ul>
+    <li>Payment <code>/pay</code> and <code>/health</code>, bad amount → 400, unknown path → 404.</li>
+    <li>Committed default timeout; environment override; a 0-second timeout is rejected.</li>
+    <li>Checkout <code>/health</code> reports the active timeout and URL.</li>
+    <li>Checkout calls Payment by URL → 200.</li>
+    <li><b>1 s timeout, Payment answering after 1.5 s → 504 payment_timeout</b>, in under 1.45 s.</li>
+    <li><b>5 s timeout, same 1.5 s Payment → 200</b>.</li>
+    <li>Payment down → 502, never a fake success.</li>
+  </ul>
+  <p>The "slow Payment" in the tests is a stub that exists only inside the test file. The services themselves never sleep or inject faults; that is Person 4's Toxiproxy work.</p>
+</section>
+
+<!-- ============================== 6 ============================== -->
+<section class="chapter" id="s6">
+  <h1>6. VS Code extension correction</h1>
+  <h3>The original incorrect behaviour</h3>
+  <table>
+    <tr><th>Where</th><th>What it did</th></tr>
+    <tr><td><code>runValidationInContainer</code>, Docker <b>not</b> running</td><td>Printed made-up container logs ("Injecting load: 50 RPS…"). It then returned <b>Confirmed</b> if the hypothesis ID contained "1", "h1" or "pool", and <b>Rejected</b> otherwise.</td></tr>
+    <tr><td><code>runValidationInContainer</code>, Docker running</td><td>Ran <code>docker run alpine echo "Container runner alive"</code> and reported it as a <b>successful</b> validation.</td></tr>
+    <tr><td><code>replayIncidentInContainer</code></td><td>Always printed "Confirmed 92% confidence root cause" and "Reproduction successful". The command then said "successfully verified in local container".</td></tr>
+    <tr><td>Local test runs where nothing ran (no workspace open)</td><td>Returned a plain failure, which the caller saved as a test result. A failure counts as <b>Confirmed</b>, so nothing having run became evidence.</td></tr>
+    <tr><td>Status bar and chat</td><td>Said "Local sandboxed runner active" and "tests run in isolated containers", neither of which was true.</td></tr>
+  </table>
+
+  <h3>What was changed</h3>
+  <ol>
+    <li><b>New module</b> <code>extension/src/services/experimentOutcome.ts</code>. It has no VS Code import, so it can be unit-tested. It provides:
+      <ul>
+        <li>The <code>ExperimentOutcome</code> type (<code>observed | not_observed | inconclusive | not_run</code>), the same values as the backend.</li>
+        <li><code>containerExperimentOutcome(dockerAvailable)</code>: always <code>not_run</code>, with the reason "Docker is not available" or "no experiment environment is configured; a container liveness check is not an experiment".</li>
+        <li><code>testRunDisposition(result)</code>: classifies a run as <code>not_run</code> (nothing executed), <code>cancelled</code> or <code>executed</code>.</li>
+      </ul></li>
+    <li><b>Result types:</b> <code>HypothesisStatus</code> gained <code>'NOT_RUN'</code> (<code>types/index.ts</code>). <code>DockerExecutionResult</code> gained <code>notRun</code>. <code>runValidationInContainer</code> and <code>replayIncidentInContainer</code> now return <code>ContainerExperimentResult {outcome, reason, durationMs}</code>.</li>
+    <li><b>Docker runner</b> (<code>dockerRunnerService.ts</code>): the fake logs, ID-based results, echo container and fake replay were removed. The no-workspace, no-tests and runner-missing cases set <code>notRun: true</code>.</li>
+    <li><b>Callers</b> (<code>extension.ts</code>): when nothing executed, <code>reportNotRun()</code> records <code>NOT_RUN</code> with its reason and shows "Not run — …". It never calls <code>applyTestRunResult</code>, so no Confirmed or Rejected status is saved. The replay command shows "not_run — reason" instead of "successfully verified".</li>
+    <li><b>Displays:</b> the sidebar tree shows "[Not run]", the dashboard shows "Not run (nothing executed)", and the risk summary counts NOT_RUN as untested. The status-bar and chat text was corrected.</li>
+  </ol>
+
+  <h3>Why it matters</h3>
+  <p>Hypothesis evidence feeds the release recommendation. A made-up "Confirmed" could block a safe release, and a made-up "Rejected" could let a broken one through. With this change, only <b>real executed</b> test output is stored. Real experiment outcomes come only from Person 4's runner.</p>
+
+  <h3>How <code>not_run</code> works</h3>
+<pre>Run requested
+  ├─ user cancelled ............................ save nothing
+  ├─ nothing executed (no Docker / no experiment environment /
+  │   no workspace / no tests / runner missing) . status NOT_RUN + reason, shown as "Not run"
+  └─ real tests executed ....................... store the measured result (existing behaviour)
+A later real run replaces NOT_RUN automatically.</pre>
+  <p>Other extension features (graph, blast radius, local test runs that really execute, dashboard, chat) are unchanged.</p>
+
+  <h3>How to test</h3>
+<pre>cd extension
+npm ci
+npm run compile                                   # passes (13 Dec 2026)
+npx tsc -p . --outDir $env:TEMP\fl-ext
+node --test $env:TEMP\fl-ext\test\experimentOutcome.test.js   # 4 tests pass</pre>
+  <p>The 4 tests check:</p>
+  <ul>
+    <li>No Docker → <code>not_run</code> with its reason.</li>
+    <li>Docker running but no experiment environment → still <code>not_run</code>.</li>
+    <li>The container helper never returns an executed outcome.</li>
+    <li>Runs where nothing executed are classified <code>not_run</code>, never as evidence.</li>
+  </ul>
+  <p><b>Manual check in VS Code</b> (not performed in this session): press F5 in <code>extension/</code>. With Docker stopped, run "Replay root cause" and see "not_run — Docker is not available…". Close the workspace and run a hypothesis: it shows "Not run" and nothing is marked Confirmed.</p>
+</section>
+
+<!-- ============================== 7 ============================== -->
+<section class="chapter" id="s7">
+  <h1>7. Code structure</h1>
+  <p>Person 1's files only. ★ marks files added or changed in this assignment.</p>
+<div class="tree">FailureLens/
+├── web/                                 React + TypeScript + Vite website
+│   ├── README.md ★                      how to run, where things are
+│   └── src/
+│       ├── api/                         ONLY place that talks to the backend
+│       │   ├── endpoints.ts             every path, marked implemented / proposed / missing
+│       │   ├── httpClient.ts            the single fetch wrapper + readable errors
+│       │   ├── types.ts                 backend record shapes (Analysis, Hypothesis, ExperimentRun, RiskPrediction)
+│       │   └── services/                one file per backend area; demoOnlyServices.ts for areas with no endpoint
+│       ├── demo/demoData.ts ★           ONLY file with example data (labelled DEMO DATA)
+│       ├── domain/labels.ts ★           wording rules: outcomes, Model A limitation, isAiSource()
+│       ├── domain/analysisView.ts       read-only helpers (files, roles, latest prediction)
+│       ├── features/
+│       │   ├── analysis/OverviewTab.tsx ★   Analysis section (pipeline, Model A card, timeout tile)
+│       │   ├── analysis/CodeChangesTab.tsx
+│       │   ├── dependencies/            dependency graph
+│       │   ├── risk/ModelAPredictionCard.tsx ★  shared Model A card
+│       │   ├── risk/RiskTab.tsx ★
+│       │   ├── hypotheses/HypothesesTab.tsx ★
+│       │   ├── validation/ValidationTab.tsx     Experiments section (progress ≠ outcome)
+│       │   └── release/ReleaseTab.tsx            Release section (recommendation / approval / deployment)
+│       ├── pages/analysis/AnalysisLayout.tsx    header + tabs, loads the analysis once by ID
+│       ├── pages/auth/                  sign-in, sign-up, forgot password (frontend only)
+│       ├── hooks/queries.ts             one data hook per need; useActiveAnalysis keeps the selection
+│       └── test/flows/ ★                automated tests (52 in total)
+├── demo-shop/ ★                         tiny services (Section 5)
+│   ├── payment/app.py   checkout/app.py   checkout/config.py   tests/test_services.py   README.md
+├── extension/src/ ★                     focused correction only (Section 6)
+│   ├── services/experimentOutcome.ts    services/dockerRunnerService.ts   extension.ts   types/index.ts
+│   └── test/experimentOutcome.test.ts
+└── docs/
+    ├── PERSON_1_IMPLEMENTATION_REPORT.pdf ★   this report (source: docs/report/)
+    ├── FRONTEND_BUILD_GUIDE.md          build order for teammates
+    └── FRONTEND_IMPLEMENTATION.md       full frontend reference</div>
+
+  <h3>"I want to change…"</h3>
+  <table>
+    <tr><th>Change</th><th>File</th></tr>
+    <tr><td>What the Analysis section shows</td><td><code>web/src/features/analysis/OverviewTab.tsx</code></td></tr>
+    <tr><td>The Model A card</td><td><code>web/src/features/risk/ModelAPredictionCard.tsx</code></td></tr>
+    <tr><td>Hypothesis cards</td><td><code>web/src/features/hypotheses/HypothesesTab.tsx</code></td></tr>
+    <tr><td>Experiment display / outcome wording</td><td><code>web/src/features/validation/ValidationTab.tsx</code>, <code>web/src/domain/labels.ts</code></td></tr>
+    <tr><td>Release section</td><td><code>web/src/features/release/ReleaseTab.tsx</code></td></tr>
+    <tr><td>A backend URL or new endpoint</td><td><code>web/src/api/endpoints.ts</code> → <code>web/src/api/services/*</code> → <code>web/src/hooks/queries.ts</code></td></tr>
+    <tr><td>Example data</td><td><code>web/src/demo/demoData.ts</code></td></tr>
+    <tr><td>Checkout timeout / Payment URL</td><td><code>demo-shop/checkout/config.py</code></td></tr>
+    <tr><td>Extension not-run rules</td><td><code>extension/src/services/experimentOutcome.ts</code></td></tr>
+  </table>
+</section>
+
+<!-- ============================== 8 ============================== -->
+<section class="chapter" id="s8">
+  <h1>8. How to run the project</h1>
+  <h3>Requirements</h3>
+  <ul><li>Node.js 20+ (tested with 22.15) and npm.</li><li>Python 3.10+ (tested with 3.12.6).</li><li>Optional: Person 2's backend on <code>127.0.0.1:8000</code> for live data.</li></ul>
+
+  <h3>Website</h3>
+<pre>cd web
+npm install                  # install dependencies
+npm run dev:demo             # start with labelled DEMO DATA, no backend, login skipped → http://localhost:5173
+npm run dev:integration      # start with live backend data (backend on 127.0.0.1:8000), login skipped
+npm run dev                  # live data + login required (for when the backend has login)
+npm test                     # 52 tests
+npm run build                # production build into web/dist</pre>
+  <table>
+    <tr><th>Environment variable</th><th>Values</th><th>Meaning</th></tr>
+    <tr><td><code>VITE_API_BASE_URL</code></td><td><code>/api/v1</code></td><td>Backend API base; the dev server forwards <code>/api</code> to <code>127.0.0.1:8000</code></td></tr>
+    <tr><td><code>VITE_DATA_MODE</code></td><td><code>live</code> | <code>demo</code></td><td>Backend records or labelled example data</td></tr>
+    <tr><td><code>VITE_AUTH_MODE</code></td><td><code>required</code> | <code>disabled</code></td><td><code>disabled</code> skips login for local work (a red banner says so)</td></tr>
+  </table>
+  <p>The files <code>web/.env.example</code>, <code>.env.demo</code> and <code>.env.integration</code> hold these values.</p>
+
+  <h3>Demo services</h3>
+<pre>cd demo-shop
+python payment/app.py                       # port 8002
+python checkout/app.py                      # port 8001
+python -m unittest discover -s tests -v     # 8 tests</pre>
+
+  <h3>Extension check</h3>
+<pre>cd extension
+npm ci
+npm run compile</pre>
+
+  <h3>Test results on 13 December 2026</h3>
+  <table>
+    <tr><th>Check</th><th>Command</th><th>Result</th></tr>
+    <tr><td>Website type check</td><td><code>npx tsc -b</code></td><td class="ok">Pass</td></tr>
+    <tr><td>Website tests</td><td><code>npm test</code></td><td class="ok">52 / 52 pass (5 files)</td></tr>
+    <tr><td>Website build</td><td><code>npm run build</code></td><td class="ok">Pass (one 510 kB file; Vite warns above 500 kB)</td></tr>
+    <tr><td>Responsive</td><td>9 routes × 6 widths in headless Edge</td><td class="ok">No sideways scrolling</td></tr>
+    <tr><td>Demo services</td><td><code>python -m unittest …</code> + curl</td><td class="ok">8 / 8 pass; manual calls OK</td></tr>
+    <tr><td>Extension compile</td><td><code>npm run compile</code></td><td class="ok">Pass</td></tr>
+    <tr><td>Extension not_run tests</td><td><code>node --test …</code></td><td class="ok">4 / 4 pass</td></tr>
+    <tr><td>Extension in a running VS Code</td><td>F5</td><td class="warn">Not performed</td></tr>
+    <tr><td>Website against the real backend</td><td>dev:integration + backend</td><td class="warn">Not performed: FastAPI is not installed on this machine, and there is no real analysis record yet. Covered by tests with a mocked HTTP backend.</td></tr>
+  </table>
+</section>
+
+<!-- ============================== 9 ============================== -->
+<section class="chapter" id="s9">
+  <h1>9. Integration with other team members</h1>
+  <p>Person 1 does not implement these. Each row says what is needed and where it plugs in.</p>
+  <table>
+    <tr><th>From</th><th>What Person 1 needs</th><th>Frontend file where it connects</th><th>Today</th></tr>
+    <tr><td><b>Person 2</b> backend</td><td>
+      <ul>
+        <li>Backend address and running server.</li>
+        <li>Documented routes under <code>/api/v1</code> and one error format.</li>
+        <li>Saved Analysis, Hypothesis, ExperimentRun and RiskPrediction records.</li>
+        <li>Release-decision endpoint.</li>
+        <li>Job-status endpoint for experiment progress.</li>
+        <li>Login endpoints (<code>/auth/login</code>, <code>/users/me</code>, logout).</li>
+      </ul></td>
+      <td><code>web/.env.*</code> + <code>web/vite.config.ts</code> (address); <code>web/src/api/endpoints.ts</code>, <code>api/types.ts</code>, <code>api/services/*</code>; release: <code>api/services/demoOnlyServices.ts → getReleaseDecision</code>; auth: <code>api/services/authService.ts</code></td>
+      <td>Core routes exist and the client uses them. Release, job status and auth are missing, so those parts are demo or frontend-only.</td></tr>
+    <tr><td><b>Person 3</b> change analysis</td><td>
+      <ul>
+        <li>A real <code>analysis_result.json</code> saved through Person 2.</li>
+        <li>Fields: changed files (<code>path, additions, deletions</code>), <code>diff_details.parameter/old_value/new_value</code>, components with reasons, relationships with provenance, warnings.</li>
+        <li>The manual hypothesis with <code>source: "manual"</code>.</li>
+      </ul></td>
+      <td><code>web/src/domain/analysisView.ts</code> (normalises files and roles), <code>features/analysis/OverviewTab.tsx</code>, <code>features/hypotheses/HypothesesTab.tsx</code></td>
+      <td>The UI is ready; the screens show the demo bundle ANL-4092 until the real record exists.</td></tr>
+    <tr><td><b>Person 4</b> experiments</td><td>
+      <ul>
+        <li>A real ExperimentRun with <code>settings_workload</code>, <code>baseline_observations</code>, <code>fault_observations</code>, <code>activation_check</code>, <code>cleanup_state</code>, <code>outcome</code> and <code>artifact_refs</code>.</li>
+        <li>The agreed field names inside these JSON fields.</li>
+        <li>Containers for <code>demo-shop</code>, with <code>PAYMENT_URL</code> pointing at Toxiproxy.</li>
+      </ul></td>
+      <td><code>features/validation/ValidationTab.tsx</code>; field labels come from the JSON keys through <code>KeyValueList</code></td>
+      <td>Blocked: no real run exists yet. The demo run is labelled.</td></tr>
+    <tr><td><b>Person 5</b> Model A</td><td>
+      <ul>
+        <li>A RiskPrediction with <code>score, threshold, predicted_label, model_version, feature_set, features</code> and <code>scope = commit_defect_baseline</code>.</li>
+        <li>The final limitation sentence.</li>
+      </ul></td>
+      <td><code>features/risk/ModelAPredictionCard.tsx</code>, <code>domain/labels.ts → MODEL_A_LIMITATION</code>, <code>features/risk/RiskBadge.tsx</code> (label colour)</td>
+      <td>Blocked: no real prediction yet. A missing prediction shows "Unavailable".</td></tr>
+  </table>
+  <p><b>To switch a section from demo to live:</b> add the endpoint to <code>api/endpoints.ts</code>, then make the function in <code>api/services/demoOnlyServices.ts</code> return <code>live(request(…))</code> instead of <code>demo(…)</code>. The screens do not change if the record has the agreed shape.</p>
+</section>
+
+<!-- ============================== 10 ============================== -->
+<section class="chapter" id="s10">
+  <h1>10. Completion checklist</h1>
+  <table>
+    <tr><th style="width:24%">Task</th><th style="width:14%">Status</th><th style="width:26%">Files</th><th style="width:12%">Tested?</th><th>Notes</th></tr>
+    <tr><td>Analysis section (project, commit, changed files, old/new timeout, components + reasons, relationships, warnings, graph, Model A card + limitation)</td><td class="ok">Completed</td><td><code>features/analysis/*</code>, <code>features/dependencies/*</code>, <code>features/risk/*</code></td><td>Yes: unit/flow tests + screenshots</td><td>Shows demo data until a real analysis exists</td></tr>
+    <tr><td>Hypotheses section (title, component, scenario, conditions, source, links, manual not AI)</td><td class="ok">Completed</td><td><code>features/hypotheses/HypothesesTab.tsx</code>, <code>domain/labels.ts</code></td><td>Yes</td><td>Demo hypothesis is now "manual"</td></tr>
+    <tr><td>Experiments section (snapshot, config/workload, baseline/fault, activation, cleanup, outcome; progress ≠ outcome; 4 outcomes)</td><td class="ok">Completed</td><td><code>features/validation/*</code></td><td>Yes</td><td>Start-experiment button disabled (no job endpoint)</td></tr>
+    <tr><td>Release section (recommendation + reasons; separate approval; approval ≠ deployment)</td><td class="ok">Completed</td><td><code>features/release/ReleaseTab.tsx</code></td><td>Yes</td><td>Labelled demo data, as the task sheet allows</td></tr>
+    <tr><td>Stitch design on the four sections; responsive; no overflow</td><td class="ok">Completed</td><td><code>styles/index.css</code>, layout components</td><td>Yes: 6 widths</td><td>—</td></tr>
+    <tr><td>Loading, empty, missing-data and error states; no silent demo fallback</td><td class="ok">Completed</td><td><code>components/feedback/StateViews.tsx</code>, <code>api/services/source.ts</code></td><td>Yes (<code>liveData.test.tsx</code>)</td><td>—</td></tr>
+    <tr><td>One API-client module; demo data in one labelled file</td><td class="ok">Completed</td><td><code>web/src/api/</code>, <code>web/src/demo/demoData.ts</code></td><td>Yes</td><td>—</td></tr>
+    <tr><td>Load a saved analysis by ID; keep the selection across screens</td><td class="ok">Completed</td><td><code>AnalysisLayout.tsx</code>, <code>useActiveAnalysis.tsx</code></td><td>Yes, with a mocked backend</td><td>Not yet run against the real backend</td></tr>
+    <tr><td>Show the <i>real</i> saved analysis end to end</td><td class="warn">Blocked by dependency</td><td>—</td><td>No</td><td>Needs Person 3's real output saved by Person 2</td></tr>
+    <tr><td>Sign-up form validation (all rules, strength meter, show/hide, inline errors)</td><td class="ok">Completed</td><td><code>pages/auth/SignupPage.tsx</code>, <code>utils/validation.ts</code></td><td>Yes: tests + browser</td><td>Frontend only; no account is created</td></tr>
+    <tr><td>Sign-in form validation and navigation</td><td class="ok">Completed</td><td><code>pages/auth/LoginPage.tsx</code></td><td>Yes</td><td>Frontend only; never pretends to sign in</td></tr>
+    <tr><td>Payment <code>/pay</code>; Checkout calling Payment by URL; configurable timeout</td><td class="ok">Completed</td><td><code>demo-shop/*</code></td><td>Yes: 8 tests + curl</td><td>Standard library only</td></tr>
+    <tr><td>Two Git versions (5 s commit, then 1 s commit)</td><td class="warn">Partially completed</td><td><code>demo-shop/checkout/config.py</code></td><td>Both values tested via the environment override</td><td>Files are written; the commits await the owner's approval</td></tr>
+    <tr><td>Extension: no-Docker → not_run; echo check is not an experiment; no fake Confirmed/Rejected; types and callers updated</td><td class="ok">Completed</td><td><code>extension/src/services/experimentOutcome.ts</code>, <code>dockerRunnerService.ts</code>, <code>extension.ts</code>, <code>types/index.ts</code></td><td>Compile + 4 unit tests</td><td>Not clicked through in a running VS Code</td></tr>
+    <tr><td>README and hand-over documents</td><td class="ok">Completed</td><td><code>web/README.md</code>, <code>demo-shop/README.md</code>, <code>docs/*</code></td><td>—</td><td>—</td></tr>
+    <tr><td>Real experiment result and real Model A prediction on screen</td><td class="warn">Blocked by dependency</td><td>—</td><td>No</td><td>Persons 4 and 5, through Person 2</td></tr>
+  </table>
+</section>
+
+<!-- ============================== 11 ============================== -->
+<section class="chapter" id="s11">
+  <h1>11. Remaining work</h1>
+  <h3>Finished by Person 1</h3>
+  <ul>
+    <li>The four analysis sections with the required fields, states, links and labels, matching the Stitch design and responsive at 375–1920 px.</li>
+    <li>Sign-up and sign-in validation, frontend only and labelled as such.</li>
+    <li>Payment and Checkout demo services with a configurable timeout and tests.</li>
+    <li>The extension correction: honest <code>not_run</code>, and no invented evidence.</li>
+    <li>READMEs, the build guide, the reference document and this report.</li>
+  </ul>
+  <h3>Still missing on Person 1's side</h3>
+  <ul>
+    <li><b>Commit the work and create the two demo commits</b> (5 s, then 1 s). Nothing from this assignment is committed yet.</li>
+    <li>Run the website against Person 2's real backend once it is running with a real analysis.</li>
+    <li>Click through the extension change in a running VS Code (F5).</li>
+  </ul>
+  <h3>Depends on other teammates</h3>
+  <ul>
+    <li><b>Person 2:</b> running backend address; release-decision, job-status and authentication endpoints.</li>
+    <li><b>Person 3:</b> real analysis output for the 5 s → 1 s commit, including the manual hypothesis.</li>
+    <li><b>Person 4:</b> containers for demo-shop, a real ExperimentRun and the field names inside the measurement JSON.</li>
+    <li><b>Person 5:</b> real RiskPrediction and the final limitation sentence.</li>
+  </ul>
+  <h3>Recommended next steps</h3>
+  <ol>
+    <li>Approve and make the commits: first the current work with <code>PAYMENT_TIMEOUT_SECONDS = 5.0</code>, then a commit changing only that line to <code>1.0</code>.</li>
+    <li>Send Person 3 the two commit IDs and Person 4 the <code>demo-shop/README.md</code>.</li>
+    <li>When Person 2's server is up, run <code>npm run dev:integration</code> and open the real analysis ID.</li>
+  </ol>
+</section>
+
+<!-- ============================== 12 ============================== -->
+<section class="chapter" id="s12">
+  <h1>12. Final summary</h1>
+  <p>Person 1's work in this assignment:</p>
+  <ul>
+    <li><b>Website:</b>
+      <ul>
+        <li>The analysis view has the four required sections (Analysis, Hypotheses, Experiments, Release) in the Stitch design.</li>
+        <li>This assignment added the Model A card with its limitation to the Analysis section, made the old/new timeout explicit, labelled the milestone hypothesis as manual instead of AI, linked hypotheses to their analysis, and made the demo experiment consistent with the 1.5 s test.</li>
+        <li>Everything that is example data says DEMO DATA, and a failed live request is shown as an error, never replaced.</li>
+      </ul></li>
+    <li><b>Sign-up and sign-in:</b> complete frontend validation. Because no authentication backend exists, a valid form clearly says it is frontend only; no account is created and the user is not signed in.</li>
+    <li><b>Demo services:</b> new standard-library Payment (<code>/pay</code>) and Checkout (<code>/checkout</code>, calling Payment by URL with a configurable 5 s / 1 s timeout), verified by 8 automated tests and manual calls.</li>
+    <li><b>Extension:</b> the extension no longer invents validation or replay results. When nothing executed it reports <code>not_run</code>, and only real test output is stored.</li>
+  </ul>
+  <p>Verified on 13 December 2026:</p>
+  <ul>
+    <li>Website: 52 tests and the production build.</li>
+    <li>Demo services: 8 tests.</li>
+    <li>Extension: compiles, and 4 unit tests pass.</li>
+    <li>No sideways scrolling at 6 screen widths.</li>
+  </ul>
+  <p><b>Not claimed:</b> no real analysis, prediction or experiment result is shown yet; those depend on Persons 2–5. No backend endpoint, database, authentication, Docker setup, fault injection or model was created by Person 1.</p>
+</section>
+
+</body>
+</html>

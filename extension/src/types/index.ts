@@ -1,6 +1,11 @@
 export type RiskDecision = 'DEPLOY' | 'CAUTION' | 'REVIEW' | 'BLOCK';
 
-export type HypothesisStatus = 'UNTESTED' | 'CONFIRMED' | 'REJECTED';
+/**
+ * NOT_RUN: a run was requested but nothing executed (no Docker, no experiment environment,
+ * no test runner). It is never shown as Confirmed or Rejected. See services/experimentOutcome.ts.
+ */
+export type HypothesisStatus = 'UNTESTED' | 'CONFIRMED' | 'REJECTED' | 'NOT_RUN';
+export type { ExperimentOutcome, ContainerExperimentResult } from '../services/experimentOutcome';
 export type ImpactLevel = 'HIGH' | 'MEDIUM' | 'LOW';
 export type BlastRadiusLevel = 'DIRECT' | 'HIGH' | 'MEDIUM' | 'LOW';
 
