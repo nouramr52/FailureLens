@@ -1,0 +1,154 @@
+﻿{
+  "status": "success",
+  "repository_path": "C:\\Users\\pc\\P3-collector-test",
+  "base_commit": "a55c3cce927ca807f46613139629dba6f5b131a6",
+  "head_commit": "f2aa42c4c01af0204ed1c4dd463c74da6312cd59",
+  "changed_files": [
+    {
+      "path": "payment.py",
+      "old_path": null,
+      "status": "added",
+      "git_status": "A",
+      "lines_added": 2,
+      "lines_deleted": 0,
+      "is_binary": false,
+      "old_changed_lines": [],
+      "new_changed_lines": [
+        1,
+        2
+      ],
+      "line_location_note": null,
+      "classification": {
+        "path": "payment.py",
+        "categories": [
+          "code"
+        ],
+        "classification_reasons": [
+          {
+            "category": "code",
+            "reason": "Recognized source-code extension: .py"
+          }
+        ],
+        "classification_method": "path_rules_v1"
+      },
+      "old_path_classification": null,
+      "component_mapping": {
+        "path": "payment.py",
+        "mapping_status": "mapped",
+        "matches": [
+          {
+            "component_id": "payment",
+            "component_name": "Payment",
+            "matched_rules": [
+              "Exact file rule: payment.py"
+            ]
+          }
+        ],
+        "provenance": "declared",
+        "map_version": "demo_components_v1",
+        "warning": null
+      },
+      "old_path_component_mapping": null,
+      "configuration_comparison": {
+        "status": "not_applicable",
+        "reason": "Neither path is classified as configuration.",
+        "comparisons": []
+      },
+      "dependency_comparison": {
+        "status": "not_applicable",
+        "reason": "Neither path is classified as dependency.",
+        "comparisons": []
+      }
+    },
+    {
+      "path": "settings.py",
+      "old_path": null,
+      "status": "modified",
+      "git_status": "M",
+      "lines_added": 1,
+      "lines_deleted": 1,
+      "is_binary": false,
+      "old_changed_lines": [
+        1
+      ],
+      "new_changed_lines": [
+        1
+      ],
+      "line_location_note": null,
+      "classification": {
+        "path": "settings.py",
+        "categories": [
+          "code",
+          "configuration"
+        ],
+        "classification_reasons": [
+          {
+            "category": "code",
+            "reason": "Recognized source-code extension: .py"
+          },
+          {
+            "category": "configuration",
+            "reason": "Explicit Python settings-file name."
+          }
+        ],
+        "classification_method": "path_rules_v1"
+      },
+      "old_path_classification": null,
+      "component_mapping": {
+        "path": "settings.py",
+        "mapping_status": "mapped",
+        "matches": [
+          {
+            "component_id": "checkout",
+            "component_name": "Checkout",
+            "matched_rules": [
+              "Exact file rule: settings.py"
+            ]
+          }
+        ],
+        "provenance": "declared",
+        "map_version": "demo_components_v1",
+        "warning": null
+      },
+      "old_path_component_mapping": null,
+      "configuration_comparison": {
+        "status": "compared",
+        "reason": null,
+        "extraction_method": "python_numeric_literals_v1",
+        "comparisons": [
+          {
+            "setting": "PAYMENT_TIMEOUT",
+            "old": {
+              "status": "known",
+              "value": 5
+            },
+            "new": {
+              "status": "known",
+              "value": 1
+            },
+            "comparison_status": "changed"
+          },
+          {
+            "setting": "RETRIES",
+            "old": {
+              "status": "known",
+              "value": 2
+            },
+            "new": {
+              "status": "known",
+              "value": 2
+            },
+            "comparison_status": "unchanged"
+          }
+        ]
+      },
+      "dependency_comparison": {
+        "status": "not_applicable",
+        "reason": "Neither path is classified as dependency.",
+        "comparisons": []
+      }
+    }
+  ],
+  "changed_file_count": 2,
+  "component_map_version": "demo_components_v1"
+}

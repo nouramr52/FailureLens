@@ -1,0 +1,25 @@
+{
+  "map_version": "ambiguous_demo_v1",
+  "components": [
+    {
+      "id": "checkout",
+      "name": "Checkout",
+      "path_prefixes": [
+        "checkout/"
+      ],
+      "files": [
+        "settings.py"
+      ]
+    },
+    {
+      "id": "payment",
+      "name": "Payment",
+      "path_prefixes": [
+        "payment/"
+      ],
+      "files": [
+        "settings.py"
+      ]
+    }
+  ]
+}
