@@ -1,4 +1,4 @@
-# P3 — Change Collection and Analysis
+# P3 — Change Collection, Analysis and Backend Integration
 
 ## 1. Purpose
 
@@ -14,138 +14,91 @@ The collector compares two committed versions of an application and reports:
 - Supported configuration changes.
 - Supported dependency-version changes.
 
-Configuration and dependency comparison are integrated into the main collector.
+An exporter converts saved collector output into the backend’s analysis-bundle format.
 
-The collector reads repository information without changing application files, checking out commits or installing packages.
+A local integration example has successfully:
+1. Collected real Git changes.
+2. Exported an analysis bundle.
+3. Submitted it to the backend.
+4. Retrieved the saved analysis through a separate GET request.
 
-Graph generation is a separate engine operation. Unlike the collector, it writes generated output.
+The implementation does not yet provide complete dependency impact, Model A features or root-cause diagnosis.
 
-## 2. Person 3’s Responsibilities
+## 2. Responsibility Boundaries
 
-Person 3 collects and describes changes for the other FailureLens components.
+### 2.1 Person 3
 
-Responsibilities:
+Person 3 is responsible for:
 
-1. Read repository and commit information.
-2. Compare two commits.
-3. Collect changed files, counts and line locations.
-4. Classify files using explicit path rules.
-5. Map files to declared components.
-6. Extract supported configuration changes.
-7. Extract supported dependency-version changes.
-8. Test and document the collector.
-9. Prepare outputs for frontend and backend integration.
-10. Implement assigned Model A feature extraction after agreeing on definitions with Person 5.
-11. Connect collected changes to Person 4’s agreed dependency-analysis interface.
+- Collecting and describing committed changes.
+- Supported configuration and dependency extraction.
+- Declared file-to-component mapping.
+- Collector and exporter tests.
+- Documentation and example outputs.
+- Preparing the backend analysis bundle.
+- Implementing assigned Model A features after definitions are agreed.
+- Connecting collected changes to the agreed dependency-analysis interface.
 
-Person 3 does not own graph-engine repairs.
+### 2.2 Other team members
 
-The current collector does not predict failures, generate hypotheses, run staging experiments or identify root causes.
-
-## 3. Repository Layout
-
-Two repositories have been used.
-
-| Repository | Purpose |
+| Person | Responsibility relevant to P3 |
 |---|---|
-| C:\Users\pc\FailureLens | Actual project containing the collector |
-| C:\Users\pc\P3-collector-test | Separate application used for controlled manual examples |
+| P1 | Display collector and backend results in the frontend |
+| P2 | Backend endpoints, database models, migrations and persistence |
+| P4 | Graph/dependency engine setup and repairs, plus the agreed experiment work |
+| P5 | Model A input definitions, training and prediction integration |
 
-The test repository contains deliberately simple changes with known expected results.
+P3 does not own repairs to the graph engine.
 
-Automated integration tests create their own temporary repositories. They do not depend on the manually created test repository.
+## 3. Repositories and Local Environment
 
-## 4. Inputs
+### 3.1 FailureLens repository
 
-### 4.1 Application repository
+    C:\Users\pc\FailureLens
 
-The path must point to the application repository root.
+Contains the collector, exporter, tests, documentation and backend.
 
-Example:
+P3 works on branch:
+
+    nour
+
+### 3.2 Manual test repository
 
     C:\Users\pc\P3-collector-test
 
-The collector checks the root because Git can otherwise use a repository in a parent directory.
+Contains controlled examples with known changes.
 
-The repository must exist on the machine running the collector.
+It is the application being inspected, not another FailureLens implementation.
 
-### 4.2 Base and head commits
+### 3.3 Automated test repositories
 
-- Base: older committed version.
-- Head: newer committed version.
+Git integration tests create temporary repositories and clean them up.
 
-Full commit IDs and references such as HEAD and HEAD~1 are accepted.
+They do not require the manually created test repository.
 
-References are resolved to verified full commit IDs.
+### 3.4 Python environment
 
-### 4.3 Optional component map
-
-A JSON file declares which paths belong to which components.
-
-Example:
-
-    examples/p3_component_map.json
-
-This is manually declared ownership, not an automatically discovered dependency graph.
-
-### 4.4 Standalone dependency-reader inputs
-
-The dependency reader accepts either:
-
-- A local requirements file.
-- A repository, two commits and a requirements.txt path.
-
-For commit comparison, that path must exist in both commits.
-
-## 5. Files
-
-| File | Responsibility |
-|---|---|
-| src/change_analysis/__init__.py | Marks the directory as a Python package |
-| src/change_analysis/git_reader.py | Reads Git changes and combines collector results |
-| src/change_analysis/file_classifier.py | Classifies paths |
-| src/change_analysis/component_mapper.py | Loads ownership rules and maps paths |
-| src/change_analysis/config_reader.py | Compares supported Python configuration declarations |
-| src/change_analysis/dependency_reader.py | Reads and compares supported dependency declarations |
-| examples/p3_component_map.json | Normal example ownership map |
-| examples/p3_component_map_ambiguous.json | Deliberately conflicting ownership map |
-| examples/p3_change_collection_example.json | Saved code/configuration example |
-| examples/p3_dependency_change_example.json | Saved dependency example |
-| examples/README_P3.md | Explains the example outputs |
-| tests/test_p3_config_reader.py | Configuration tests |
-| tests/test_p3_component_mapper.py | Ownership-matching tests |
-| tests/test_p3_component_map_validation.py | Invalid-map validation tests |
-| tests/test_p3_dependency_reader.py | Dependency parsing and comparison tests |
-| tests/test_p3_git_reader.py | Git collector integration tests |
-| docs/P3_CHANGE_ANALYSIS.md | This document |
-
-An integration guide was also drafted with the intended location:
-
-    docs/P3_INTEGRATION_GUIDE.md
-
-It was initially created inside docs/docs. Relocation instructions were provided, but its final location has not been confirmed in the shared output.
-
-## 6. Python Environment
-
-A virtual environment was created at:
+Project virtual environment:
 
     .venv
 
-Use its interpreter for project commands:
+Use:
 
     .\.venv\Scripts\python.exe
 
-Activation is not required when using this explicit path.
+When the terminal is inside backend, use:
 
-### 6.1 Dependency installation issue
+    ..\.venv\Scripts\python.exe
 
-The root requirements file originally declared:
+### 3.5 Graphify installation correction
+
+The root requirements file originally used:
 
     graphify>=0.9.0
 
 Installation failed.
 
-The installation name was corrected to:
+It was changed to:
 
     graphifyy>=0.9.0
 
@@ -153,23 +106,74 @@ Observed installed version:
 
     graphifyy 0.9.129
 
-Python imports use the name graphify.
+Python imports still use graphify.
 
-This correction enabled installation and graph generation on the small test application.
+This enabled small graph-generation checks. It does not establish compatibility with every engine feature.
 
-It does not establish compatibility across every engine feature.
+The correction should be coordinated with P4.
 
-### 6.2 Team coordination
+## 4. Implementation Files
 
-The requirements correction should be communicated to Person 4.
+| File | Purpose |
+|---|---|
+| src/change_analysis/__init__.py | Python package marker |
+| src/change_analysis/git_reader.py | Git collection and integrated comparisons |
+| src/change_analysis/file_classifier.py | Path-based file classification |
+| src/change_analysis/component_mapper.py | Declared ownership mapping and validation |
+| src/change_analysis/config_reader.py | Supported configuration extraction |
+| src/change_analysis/dependency_reader.py | Supported dependency extraction and comparison |
+| src/change_analysis/export_bundle.py | Backend bundle generation |
+| examples/p3_component_map.json | Normal ownership example |
+| examples/p3_component_map_ambiguous.json | Conflicting ownership example |
+| examples/p3_change_collection_example.json | Code/configuration collector example |
+| examples/p3_dependency_change_example.json | Dependency collector example |
+| examples/p3_analysis_bundle_example.json | Offline bundle with placeholder project ID |
+| examples/p3_analysis_bundle_local.json | Local bundle using the actual test-project ID |
+| examples/README_P3.md | Explanation for teammates |
+| docs/P3_CHANGE_ANALYSIS.md | This document |
+| docs/P3_INTEGRATION_GUIDE.md | Integration handoff guide |
 
-A shared exact-version or lock-file strategy remains a team decision.
+Local bundle IDs identify records in this laptop’s database. They are not portable project IDs for other teammates.
 
-The local .venv directory should not be committed.
+## 5. Test Files
 
-## 7. Main Collector Output
+| File | Area | Tests |
+|---|---|---:|
+| tests/test_p3_config_reader.py | Configuration comparison | 3 |
+| tests/test_p3_component_mapper.py | Ownership matching | 4 |
+| tests/test_p3_component_map_validation.py | Invalid-map rejection | 4 |
+| tests/test_p3_dependency_reader.py | Dependency parsing/comparison | 5 |
+| tests/test_p3_git_reader.py | Git integration | 3 |
+| tests/test_p3_git_special_files.py | Rename and binary handling | 2 |
+| tests/test_p3_export_bundle.py | Bundle generation | 6 |
+| Total | | 27 |
 
-Commands print JSON.
+## 6. Collector Inputs
+
+### 6.1 Repository root
+
+The path must identify the application repository root.
+
+The collector checks this because Git may otherwise use a repository in a parent folder.
+
+The folder must exist on the machine running the collector.
+
+### 6.2 Base and head commits
+
+- Base: older version.
+- Head: newer version.
+
+Full commit IDs and Git references are accepted.
+
+They are resolved to verified full commit IDs.
+
+### 6.3 Optional ownership map
+
+A JSON file declares exact-file and folder ownership.
+
+This map does not establish dependency relationships.
+
+## 7. Collector Output
 
 ### 7.1 Repository information
 
@@ -182,9 +186,9 @@ Without a comparison:
 
 committed_at is the Git committer timestamp.
 
-### 7.2 Commit comparison
+### 7.2 Comparison output
 
-With base and head commits:
+With base and head:
 
 - repository_path
 - base_commit
@@ -193,232 +197,47 @@ With base and head commits:
 - changed_file_count
 - component_map_version
 
-The command-line wrapper adds a top-level status.
+The CLI adds a top-level status.
 
-### 7.3 Changed-file fields
+### 7.3 Per-file output
 
 | Field | Meaning |
 |---|---|
 | path | Reported path; destination for a rename |
 | old_path | Previous path for a detected rename or copy |
 | status | Readable change type |
-| git_status | Original Git status, such as M or R100 |
-| lines_added | Added-line count, or null for binary files |
-| lines_deleted | Deleted-line count, or null for binary files |
-| is_binary | Whether Git reported binary line counts |
-| old_changed_lines | Changed line numbers in the older version |
-| new_changed_lines | Changed line numbers in the newer version |
-| line_location_note | Explanation of special line-location cases |
-| classification | Classification of the reported path |
-| old_path_classification | Classification of the previous path |
-| component_mapping | Declared ownership, if a map was supplied |
-| old_path_component_mapping | Declared ownership of the previous path |
-| configuration_comparison | Supported configuration comparison |
-| dependency_comparison | Supported dependency comparison |
+| git_status | Original Git status |
+| lines_added | Added count, or null for binary content |
+| lines_deleted | Deleted count, or null for binary content |
+| is_binary | Whether Git reports binary line counts |
+| old_changed_lines | Changed locations in the older version |
+| new_changed_lines | Changed locations in the newer version |
+| line_location_note | Explanation for special cases |
+| classification | Reported-path categories and reasons |
+| old_path_classification | Previous-path classification |
+| component_mapping | Reported-path ownership |
+| old_path_component_mapping | Previous-path ownership |
+| configuration_comparison | Supported configuration observations |
+| dependency_comparison | Supported dependency observations |
 
 ### 7.4 Integrated comparison statuses
 
 | Status | Meaning |
 |---|---|
-| not_applicable | File is not classified in the relevant category |
-| unsupported | Relevant file is outside current support |
+| not_applicable | File is outside the relevant category |
+| unsupported | Relevant case is outside current support |
 | error | Reading or comparison failed |
 | compared | Supported comparison completed |
 
-compared does not mean every extracted value is known.
+compared does not mean all values are known or the application is safe.
 
-It does not mean the change is safe or unsafe.
-
-## 8. Main Functions
-
-### 8.1 run_git
-
-Runs a Git command in the supplied repository.
-
-Returns output or raises a readable error.
-
-Uses an argument list rather than a shell command string.
-
-### 8.2 get_repository_info
-
-Checks:
-
-- Folder existence.
-- Git repository recognition.
-- Correct repository root.
-- Existing HEAD commit.
-
-Reads the HEAD commit ID, subject and committer timestamp.
-
-### 8.3 resolve_commit
-
-Converts a reference into a verified full commit ID.
-
-### 8.4 get_line_counts
-
-Reads added and deleted line counts.
-
-Handles detected rename paths and binary markers.
-
-### 8.5 get_changed_line_numbers
-
-Reads changed line ranges from a zero-context diff.
-
-Keeps old-version and new-version locations separate.
-
-### 8.6 get_changed_files
-
-Combines:
-
-- Paths and statuses.
-- Line counts and locations.
-- Classification.
-- Optional ownership.
-- Configuration comparisons.
-- Dependency comparisons.
-
-Adds each completed record to changed_files once.
-
-### 8.7 classify_file
-
-Applies path and filename rules.
-
-Returns categories, reasons and method version.
-
-### 8.8 normalize_path
-
-Normalizes separators while preserving case.
-
-Rejects paths containing:
-
-- An empty path.
-- A leading slash.
-- A colon.
-- A parent-directory segment such as ..
-
-This is limited path validation, not a complete filesystem-access policy.
-
-### 8.9 load_component_map
-
-Reads JSON and validates the supported ownership-map structure.
-
-### 8.10 map_file_to_component
-
-Matches exact-file and folder-prefix rules.
-
-Reports mapped, unmapped or ambiguous ownership.
-
-### 8.11 compare_settings
-
-Compares supported declarations in two Python source strings.
-
-Does not execute configuration code.
-
-### 8.12 get_configuration_comparison
-
-Determines whether the changed file supports configuration comparison.
-
-Reads both committed versions and calls compare_settings.
-
-Runs independently of ownership mapping.
-
-### 8.13 normalize_package_name
-
-Converts package names to lowercase and replaces runs of hyphens, underscores or dots with one hyphen.
-
-### 8.14 parse_requirements
-
-Extracts supported numeric exact pins.
-
-Reports packages, duplicate ambiguity, unsupported lines and coverage.
-
-Does not install packages.
-
-### 8.15 compare_requirements
-
-Compares supported declarations from two source strings.
-
-Reports changed, unchanged or unresolved.
-
-### 8.16 get_dependency_comparison
-
-Checks eligibility, reads both committed requirements files and calls compare_requirements.
-
-Runs independently of ownership mapping.
-
-## 9. Commands
-
-Run from:
-
-    C:\Users\pc\FailureLens
-
-### 9.1 Repository information
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader .
-
-### 9.2 Latest two commits
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader . --base HEAD~1 --head HEAD
-
-Both --base and --head are required together.
-
-### 9.3 Another application repository
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader "C:\Users\pc\P3-collector-test" --base HEAD~1 --head HEAD
-
-### 9.4 Configuration fixture with ownership
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader "C:\Users\pc\P3-collector-test" --base a55c3cce927ca807f46613139629dba6f5b131a6 --head f2aa42c4c01af0204ed1c4dd463c74da6312cd59 --component-map examples/p3_component_map.json
-
-### 9.5 Classification
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.file_classifier checkout/service.py checkout/settings.py requirements.txt migrations/003_add_status.sql openapi.yaml compose.yaml tests/test_checkout.py README.md sample.bin
-
-### 9.6 Ownership
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.component_mapper --map examples/p3_component_map.json checkout/settings.py payment/service.py settings.py "payment gateway.py" README.md
-
-### 9.7 Ambiguous ownership
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.component_mapper --map examples/p3_component_map_ambiguous.json settings.py
-
-### 9.8 Configuration reader
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.config_reader "C:\Users\pc\P3-collector-test" --base a55c3cce927ca807f46613139629dba6f5b131a6 --head f2aa42c4c01af0204ed1c4dd463c74da6312cd59 --file settings.py
-
-### 9.9 Local requirements parsing
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.dependency_reader "C:\Users\pc\P3-collector-test\requirements.txt"
-
-### 9.10 Standalone committed requirements comparison
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.dependency_reader "C:\Users\pc\P3-collector-test" --base 420f1aa --head 94939df --file requirements.txt
-
---base, --head and --file must be supplied together.
-
-### 9.11 Integrated dependency comparison
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader "C:\Users\pc\P3-collector-test" --base 420f1aa --head 94939df
-
-### 9.12 Rename and binary fixture
-
-    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader "C:\Users\pc\P3-collector-test" --base f2aa42c4c01af0204ed1c4dd463c74da6312cd59 --head 41cbe622b8758e9e6df555ca048a453b24e74257 --component-map examples/p3_component_map.json
-
-### 9.13 Automated tests
-
-    .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_p3_*.py" -v
-
-Git integration tests also require Git.
-
-## 10. File Classification
+## 8. File Classification
 
 Method:
 
     path_rules_v1
 
-Classification uses paths and filenames, not semantic understanding.
-
-### 10.1 Categories
+Classification uses paths and filenames.
 
 | Category | Example |
 |---|---|
@@ -432,31 +251,21 @@ Classification uses paths and filenames, not semantic understanding.
 | documentation | README.md |
 | other | sample.bin |
 
-### 10.2 Multiple categories
+A file may have multiple categories.
 
 Examples:
-
 - settings.py: code and configuration.
 - openapi.yaml: configuration and API.
 - compose.yaml: configuration and infrastructure.
 - tests/test_checkout.py: code and test.
 
-### 10.3 Limits
+Classification does not interpret database operations, infrastructure changes or breaking API changes.
 
-Classification does not establish the detailed operation.
+## 9. Declared Component Mapping
 
-Currently:
+### 9.1 Purpose
 
-- Database migration operations are not interpreted.
-- Infrastructure settings are not compared.
-- Breaking API changes are not detected.
-- Detailed dependency interpretation uses the limited requirements reader.
-
-## 11. Declared Component Mapping
-
-### 11.1 Purpose
-
-Connect paths to declared components.
+Connect paths to explicitly declared components.
 
 Example:
 
@@ -465,7 +274,7 @@ Example:
 
 Ownership is not dependency impact.
 
-### 11.2 Normal example
+### 9.2 Example map
 
 File:
 
@@ -491,88 +300,52 @@ File:
 }
 ```
 
-This is a fixture-specific map, not a complete map of all later test files.
+This map belongs to the original test fixture. It does not automatically cover later test files.
 
-### 11.3 Matching behavior
+### 9.3 Matching
 
 - Exact-file rules match declared paths.
-- Folder-prefix rules match paths inside declared folders.
-- Multiple rules for one component produce one component match.
+- Folder rules match files within declared folders.
+- Multiple rules for one component produce one match.
 - Different matching components produce ambiguity.
-- Similar folder names do not match accidentally.
+- checkout/ does not match checkout_backup/.
 
-Example:
-
-    checkout/service.py → matches checkout/
-    checkout_backup/service.py → does not match checkout/
-
-### 11.4 Statuses
+### 9.4 Statuses
 
 | Status | Meaning |
 |---|---|
-| mapped | Exactly one component matches |
-| unmapped | No declared component matches |
-| ambiguous | More than one component matches |
+| mapped | One owner |
+| unmapped | No declared owner |
+| ambiguous | Multiple declared owners |
 
-Results include matching rules, map version, declared provenance and warnings.
+Warnings preserve uncertainty.
 
-### 11.5 Ambiguous example
+### 9.5 Validation
 
-File:
+The loader checks:
 
-    examples/p3_component_map_ambiguous.json
-
-Both Checkout and Payment deliberately claim settings.py.
-
-Expected:
-
-- ambiguous status.
-- Both owners visible.
-- Clarification warning.
-- No silently selected owner.
-
-Command success does not mean ownership was resolved.
-
-### 11.6 Map validation
-
-The current loader checks:
-
-- Top-level JSON object.
-- map_version is a string.
-- components is a list.
-- Each component is an object.
-- Non-empty string id and name.
+- Top-level object.
+- map_version string.
+- components list.
+- Component objects.
+- Non-empty id and name.
 - Unique component IDs.
-- Rule fields are lists of strings.
-- Rule paths pass normalize_path.
+- Rule fields containing lists of strings.
+- Supported repository-relative paths.
 
-Current validation is not exhaustive.
+Validation is not exhaustive.
 
-For example, an empty map_version string is not explicitly rejected by the current code.
+For example, the current loader does not explicitly reject an empty map_version string.
 
-### 11.7 Renames
+### 9.6 Renames
 
-Previous and destination paths use the same supplied map.
+Both paths use the same supplied map.
 
 Historical ownership is not reconstructed.
 
-### 11.8 No map
+## 10. Configuration Comparison
 
-Ownership fields and component_map_version are null.
-
-Configuration and dependency comparisons still run.
-
-## 12. Configuration Comparison
-
-### 12.1 Purpose
-
-Describe supported changes such as:
-
-    PAYMENT_TIMEOUT: 5 → 1
-
-This is a source-level observation, not verified runtime configuration.
-
-### 12.2 Support
+### 10.1 Supported observations
 
 Settings:
 
@@ -583,61 +356,44 @@ Method:
 
     python_numeric_literals_v1
 
-Uses Python’s syntax tree.
+Supports approved top-level numeric assignments and annotated assignments.
 
-Supports approved direct top-level assignments and annotated assignments with:
-
+Accepted values:
 - Non-negative integers.
 - Non-negative finite floating-point numbers.
 
-Booleans are not accepted as numeric values.
+Booleans are excluded.
 
-### 12.3 Value statuses
+### 10.2 Statuses
 
-| Status | Meaning |
-|---|---|
-| known | Supported literal extracted |
-| not_declared | No supported declaration found |
-| unsupported | Declaration exists but expression/value is unsupported |
+Value statuses:
+- known
+- not_declared
+- unsupported
 
-Unknown values are null.
+Comparison statuses:
+- changed
+- unchanged
+- unresolved
 
-### 12.4 Comparison statuses
+Unknown values use null.
 
-| Status | Meaning |
-|---|---|
-| changed | Both known and different |
-| unchanged | Both known and equal |
-| unresolved | At least one side unknown |
-
-### 12.5 Integrated eligibility
+### 10.3 Integrated eligibility
 
 - Modified file.
-- Non-binary content.
+- Non-binary.
 - Exact filename settings.py or config.py.
-- Same path available in both commits.
+- Same path in both commits.
 
-### 12.6 Limits
+### 10.4 Limits
 
-Does not execute code or resolve imports, environment variables, function calls, computed expressions, conditional assignments or runtime overrides.
+The reader does not execute configuration code or resolve imports, environment lookups, functions, computed expressions or runtime overrides.
 
-It does not implement complete Python execution semantics.
+Source declarations are not verified runtime settings.
 
-## 13. Dependency Comparison
+## 11. Dependency Comparison
 
-### 13.1 Purpose
-
-Describe declared-version changes such as:
-
-    requests: 2.31.0 → 2.32.0
-
-Does not establish installed versions or failure risk.
-
-### 13.2 Availability
-
-Works standalone and through the main collector.
-
-### 13.3 Supported format
+### 11.1 Supported format
 
 Method:
 
@@ -650,122 +406,295 @@ requests==2.32.0
 urllib3==2.0.7
 ```
 
-This is a limited exact numeric pin parser.
-
-### 13.4 Parsing behavior
+### 11.2 Behavior
 
 - Skips blank lines and full-line comments.
 - Handles a leading UTF-8 marker.
-- Normalizes extracted names.
-- Reports unsupported line numbers.
+- Normalizes package names.
+- Reports unsupported lines.
 - Marks repeated supported declarations as ambiguous.
 - Does not install packages.
 
-### 13.5 Package statuses
+### 11.3 Statuses
 
-| Status | Meaning |
-|---|---|
-| known | Supported pin extracted |
-| ambiguous | Repeated supported declarations for normalized name |
-| not_extracted | No supported declaration extracted from that side |
+Package statuses:
+- known
+- ambiguous
+- not_extracted
 
-not_extracted does not prove package absence or removal.
+Comparison statuses:
+- changed
+- unchanged
+- unresolved
 
-### 13.6 Comparison statuses
+not_extracted does not prove removal.
 
-- changed: known version strings differ.
-- unchanged: known version strings match.
-- unresolved: at least one side is not known.
+### 11.4 Coverage
 
-No semantic version ordering or equivalence is calculated.
+- supported_subset: no non-comment lines rejected by the limited parser.
+- partial: at least one unsupported line.
 
-### 13.7 Unsupported syntax
+Coverage does not prove completeness or installability.
 
-Example:
-
-```text
-Old: requests==2.31.0
-New: requests>=2.31.0
-```
-
-The new declaration is unsupported.
-
-The comparison remains unresolved.
-
-Packages appearing only in unsupported syntax may not appear in the comparison list.
-
-### 13.8 Coverage
-
-| Value | Meaning |
-|---|---|
-| supported_subset | No non-comment lines rejected by the limited parser |
-| partial | At least one unsupported line |
-
-Coverage does not establish completeness, installability or safety.
-
-Duplicate ambiguity can exist even with supported_subset coverage.
-
-### 13.9 Integrated eligibility
+### 11.5 Integrated eligibility
 
 - Dependency classification.
 - Modified file.
-- Non-binary content.
+- Non-binary.
 - Exact filename requirements.txt.
 - Same path in both commits.
 
-Added, deleted and renamed manifests are currently unsupported for detailed comparison.
+### 11.6 Limits
 
-### 13.10 Limits
+Ranges, extras, markers, URLs, editable installs, included files, hashes, inline comments and non-numeric version forms are outside current support.
 
-Does not fully support ranges, extras, markers, URLs, editable installs, included files, hashes, inline comments or non-numeric version forms.
+Version strings are compared directly.
 
-Does not check resolved dependencies, installed versions, compatibility, vulnerabilities or failure causation.
+The reader does not assess installed versions, compatibility, vulnerabilities or failure risk.
 
-Known extracted pins remain partial observations when unsupported syntax exists.
+## 12. Git Special Cases
 
-## 14. Git Interpretation Rules
+### 12.1 Added files
 
-### 14.1 Added files
-
-Can have new changed lines and no old changed lines.
+May have new changed lines and no old changed lines.
 
 Detailed configuration/dependency comparison currently excludes added files.
 
-### 14.2 Deleted files
+### 12.2 Deleted files
 
-Can have old changed lines and no new changed lines.
+May have old changed lines and no new changed lines.
 
-Deleted code requires an old-version graph or file-level fallback for later impact analysis.
+Later dependency integration needs an old-version graph or file-level fallback for deleted code.
 
-### 14.3 Renamed files
+### 12.3 Renamed files
 
 Preserve old and destination paths.
 
-Identical content can have zero added/deleted lines.
+Identical content can produce R100 with zero line changes.
 
-Status is assigned for all parsed change types.
+### 12.4 Binary files
 
-### 14.4 Binary files
+Counts and line locations remain null.
 
-Counts and line locations are null, not zero.
+Null is not zero.
 
-### 14.5 Identical commits
+### 12.5 Identical commits
 
 Return an empty list and zero count.
 
-### 14.6 Committed versions
+### 12.6 Working-directory changes
 
 Uncommitted changes are not currently collected.
 
-## 15. Manual Verification
+## 13. Backend Bundle Exporter
 
-### 15.1 Historical repository information
+### 13.1 Purpose
 
-Repository:
+Convert saved collector CLI output into the structure accepted by:
+
+    POST /api/v1/analyses
+
+The exporter writes JSON only.
+
+It does not contact the API or database.
+
+### 13.2 Inputs
+
+- Successful collector JSON.
+- Project UUID.
+- Optional component map.
+- Output filename.
+
+### 13.3 Exported fields
+
+| Backend field | Exporter behavior |
+|---|---|
+| project_id | Supplied UUID |
+| change_set.base_commit | Collector base |
+| change_set.head_commit | Collector head |
+| change_set.changed_files | Preserved collector records |
+| change_set.change_kind | collected_git_changes |
+| change_set.diff_details | Configuration/dependency observations and selection scope |
+| snapshot.commit_id | Collector head |
+| snapshot.config | Empty dictionary |
+| snapshot.missing_fields | full_effective_runtime_configuration |
+| components | Declared map components, if supplied |
+| relationships | Empty |
+| affected_component_names | Unambiguous declared changed-path owners |
+| reasons | Factual collected-file count |
+| warnings | Collection and export limitations |
+| hypotheses | Empty |
+
+### 13.4 Partial snapshot
+
+snapshot.config remains empty because P3 has not collected the full effective runtime configuration.
+
+Extracted configuration observations are preserved under change_set and its file records.
+
+An empty config dictionary must not be presented as proof that the application has no configuration.
+
+### 13.5 Component export
+
+path_mapping preserves:
+
+- declared_component_id
+- path_prefixes
+- files
+- map_version
+- provenance
+
+The exporter rejects duplicate normalized component names within the supplied map.
+
+### 13.6 Consistency checks
+
+When a map is supplied:
+
+- Its version must match collector output.
+- Ownership is recomputed for current and previous paths.
+- Recomputed mappings must match saved mappings.
+
+This avoids relying on a version label alone.
+
+### 13.7 Ambiguous ownership
+
+Ambiguous components are not selected as changed-path owners.
+
+The warning remains visible.
+
+### 13.8 Meaning of affected_component_names
+
+Currently represents declared owners of changed paths only.
+
+It is not a calculated dependency blast radius.
+
+This limitation is recorded in warnings and diff_details.
+
+The team should keep that distinction in the frontend.
+
+### 13.9 Exporter validation limits
+
+The exporter does not fully validate arbitrary input JSON.
+
+The backend schema supplies additional request validation.
+
+Neither exporter validation nor request-schema validation proves that a project ID exists in the database.
+
+## 14. Main Commands
+
+Run from:
 
     C:\Users\pc\FailureLens
 
-Observed HEAD at the time:
+### 14.1 Collect changes
+
+    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader "C:\Users\pc\P3-collector-test" --base HEAD~1 --head HEAD
+
+### 14.2 Collect configuration fixture
+
+    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader "C:\Users\pc\P3-collector-test" --base a55c3cce927ca807f46613139629dba6f5b131a6 --head f2aa42c4c01af0204ed1c4dd463c74da6312cd59 --component-map examples/p3_component_map.json
+
+### 14.3 Collect dependency fixture
+
+    .\.venv\Scripts\python.exe -m src.change_analysis.git_reader "C:\Users\pc\P3-collector-test" --base 420f1aa --head 94939df
+
+### 14.4 Export offline example
+
+    .\.venv\Scripts\python.exe -m src.change_analysis.export_bundle --input examples/p3_change_collection_example.json --project-id 11111111-1111-4111-8111-111111111111 --component-map examples/p3_component_map.json --output examples/p3_analysis_bundle_example.json
+
+The UUID above is an offline placeholder.
+
+### 14.5 Export with a real project ID
+
+    .\.venv\Scripts\python.exe -m src.change_analysis.export_bundle --input examples/p3_change_collection_example.json --project-id YOUR_REAL_PROJECT_ID --component-map examples/p3_component_map.json --output examples/p3_analysis_bundle_local.json
+
+Replace YOUR_REAL_PROJECT_ID with the ID returned by the local API.
+
+### 14.6 Run P3 tests
+
+    .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_p3_*.py" -v
+
+## 15. Automated Verification
+
+### 15.1 Configuration: 3 tests
+
+- Numeric change detected.
+- Dynamic value unresolved.
+- Missing declaration remains unknown.
+
+### 15.2 Ownership matching: 4 tests
+
+- Folder ownership.
+- Unmapped path.
+- Ambiguous ownership.
+- Folder-boundary separation.
+
+### 15.3 Map validation: 4 tests
+
+Rejects:
+- Duplicate IDs.
+- Missing name.
+- Incorrect files-field type.
+- Parent-directory path.
+
+### 15.4 Dependencies: 5 tests
+
+- Changed version.
+- Unchanged version.
+- Unsupported range.
+- Duplicate normalized names.
+- Missing declaration.
+
+### 15.5 Git integration: 3 tests
+
+- Configuration with and without map.
+- Dependencies with and without map.
+- Identical commits.
+
+Uses temporary repositories.
+
+### 15.6 Special files: 2 tests
+
+- Identical-content rename preserves paths, status and zero counts.
+- Binary counts and locations remain null.
+
+Uses temporary repositories.
+
+### 15.7 Exporter: 6 tests
+
+- Preserves observations and declared ownership without changing input.
+- No component links without a map.
+- Rejects mismatched map version.
+- Rejects changed ownership under the same version.
+- Does not select ambiguous owners.
+- Rejects invalid project UUID.
+
+### 15.8 Latest observed result
+
+    Ran 27 tests in 9.010s
+
+    OK
+
+All 27 passed in .venv.
+
+These are P3 tests, not P2’s complete backend suite.
+
+### 15.9 Coverage gaps
+
+Not exhaustively tested:
+- All malformed collector inputs.
+- All invalid map forms.
+- All classification rules.
+- Unsupported configuration/dependency change types.
+- Deleted-file line locations.
+- All CLI error paths.
+- Exporter backend-schema compatibility as an automated test.
+- Complete end-to-end orchestration.
+
+## 16. Manual Collector Verification
+
+### 16.1 Historical FailureLens commit check
+
+Observed at the time:
 
     74fa0ba3e4977d34ae2adac5912c6d1c1b9d6f82
 
@@ -773,15 +702,9 @@ Message:
 
     chore: remove odysseus configuration and mockup files
 
-Timestamp:
+This is historical, not the current project HEAD.
 
-    2026-11-09T23:29:26+02:00
-
-Result: Passed.
-
-This is a historical record, not current HEAD.
-
-### 15.2 Deleted-file fixture
+### 16.2 Deleted-file example
 
 Compared:
 
@@ -795,9 +718,9 @@ Compared:
 | .odysseusrules | 0 | 15 |
 | failurelens_sidebar_mockup.html | 0 | 637 |
 
-Result: Passed at that stage.
+Passed at that implementation stage.
 
-### 15.3 Added/modified fixture
+### 16.3 Added and modified example
 
 Compared:
 
@@ -805,72 +728,21 @@ Compared:
     →
     f2aa42c4c01af0204ed1c4dd463c74da6312cd59
 
-| File | Status | Added | Deleted | Old lines | New lines |
-|---|---|---:|---:|---|---|
-| payment.py | added | 2 | 0 | none | 1, 2 |
-| settings.py | modified | 1 | 1 | 1 | 1 |
+| File | Status | Added | Deleted |
+|---|---|---:|---:|
+| payment.py | added | 2 | 0 |
+| settings.py | modified | 1 | 1 |
 
-Result: Passed.
+Observed expected changed-line locations and ownership.
 
-### 15.4 Rename and binary recheck
+### 16.4 Configuration example
 
-Compared:
-
-    f2aa42c4c01af0204ed1c4dd463c74da6312cd59
-    →
-    41cbe622b8758e9e6df555ca048a453b24e74257
-
-Rechecked after dependency integration and collector repair.
-
-Observed:
-
-- payment.py renamed to payment gateway.py.
-- Status renamed, Git status R100.
-- Zero line changes.
-- Both paths mapped to Payment.
-- sample.bin reported as added and binary.
-- Binary counts and locations null.
-- Configuration/dependency comparisons not_applicable.
-- Changed-file count two.
-
-Result: Passed manually.
-
-Automated rename/binary coverage is pending.
-
-### 15.5 Identical commits
-
-Empty list and zero count.
-
-Passed manually and through an integration test.
-
-### 15.6 Classification
-
-Examples covered eight named categories plus other.
-
-Multiple categories were observed where expected.
-
-Passed for tested paths.
-
-### 15.7 Ownership
-
-Normal mapping, unmapped paths, rename mappings and ambiguity were checked.
-
-Passed for tested examples.
-
-### 15.8 Configuration
-
-Observed:
-
-| Setting | Old | New | Result |
-|---|---:|---:|---|
-| PAYMENT_TIMEOUT | 5 | 1 | changed |
-| RETRIES | 2 | 2 | unchanged |
+- PAYMENT_TIMEOUT: 5 → 1, changed.
+- RETRIES: 2 → 2, unchanged.
 
 Passed standalone and integrated.
 
-Mapped and unmapped runs returned identical configuration comparisons.
-
-### 15.9 Standalone dependency comparison
+### 16.5 Dependency example
 
 Compared:
 
@@ -878,497 +750,468 @@ Compared:
     →
     94939dfeb1d5d5d7adeb2c101e98b9f8d85477f6
 
+- requests: 2.31.0 → 2.32.0, changed.
+- urllib3: 2.0.7 → 2.0.7, unchanged.
+
+Passed standalone and integrated.
+
+### 16.6 Rename and binary example
+
+Compared:
+
+    f2aa42c4c01af0204ed1c4dd463c74da6312cd59
+    →
+    41cbe622b8758e9e6df555ca048a453b24e74257
+
+Verified:
+- payment.py renamed to payment gateway.py.
+- R100 and readable renamed status.
+- Zero line changes.
+- Both paths mapped to Payment.
+- sample.bin reported as binary.
+- Null binary counts and locations.
+- Two changed files returned.
+
+Rechecked after collector repairs.
+
+## 17. Backend Request-Schema Verification
+
+P2’s backend was merged from origin/main into nour.
+
+The generated bundle was validated using:
+
+    app.schemas.AnalysisBundleCreate
+
+Validation used a process-local in-memory SQLite URL to allow schema imports without requiring PostgreSQL for that check.
+
+No tables or database persistence were tested during the schema-only check.
+
+Observed:
+- Schema validation passed.
+- Two changed files.
+- Components Checkout and Payment.
+- Changed-path owners Checkout and Payment.
+- Zero relationships.
+
+The placeholder project UUID passed type validation but was not a database reference.
+
+## 18. Local PostgreSQL Setup
+
+### 18.1 Observed service
+
+    postgresql-x64-16
+
+Status:
+
+    Running
+
+Local server:
+
+    127.0.0.1:5432
+
+### 18.2 Application database
+
+Created:
+
+    failurelens
+
+Existing unrelated databases were left unchanged.
+
+### 18.3 Backend configuration
+
+Local file:
+
+    backend/.env
+
+DATABASE_URL points to the local failurelens database.
+
+Do not commit this file or include its password in documentation.
+
+Any temporary authentication rule used during local access recovery must be removed after recovery.
+
+### 18.4 Migration
+
+From backend:
+
+    ..\.venv\Scripts\python.exe -m alembic upgrade head
+
 Observed:
 
-| Package | Old | New | Result |
-|---|---|---|---|
-| requests | 2.31.0 | 2.32.0 | changed |
-| urllib3 | 2.0.7 | 2.0.7 | unchanged |
+    Running upgrade -> 20261212_0001, Initial FailureLens schema
 
-No unsupported lines.
+Then:
 
-Result: Passed.
-
-### 15.10 Integrated dependency comparison
+    ..\.venv\Scripts\python.exe -m alembic current
 
 Observed:
 
-- One modified requirements.txt.
-- One added and one deleted line.
-- Old/new changed line 1.
-- Dependency classification.
-- Null ownership without map.
-- Configuration not_applicable.
-- Dependency compared.
-- Expected changed and unchanged declarations.
+    20261212_0001 (head)
 
-Result: Passed.
+Result: Migration applied successfully to the configured PostgreSQL database.
 
-Mapped and unmapped dependency integration is also covered automatically.
+### 18.5 API startup
 
-### 15.11 Saved examples
+From backend:
 
-Files:
+    ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 
-- examples/p3_change_collection_example.json
-- examples/p3_dependency_change_example.json
+Observed:
 
-Both were regenerated.
+    Application startup complete.
 
-The terminal reported:
+Swagger UI:
 
-    Both saved examples passed validation.
+    http://127.0.0.1:8000/docs
 
-The pasted transcript omitted one dictionary-comprehension line, although the reported execution succeeded.
+## 19. Local Save-and-Read Integration
 
-For future verification, use the saved files or a reproducible validation script rather than relying on the copied transcript alone.
+### 19.1 Test scope
 
-## 16. Bugs Found and Fixed
+This is a local integration example using real collector output from the small test repository.
 
-### 16.1 Configuration conditional placement
+It is not a production incident or a complete FailureLens workflow.
 
-Problem:
+### 19.2 Project creation
 
-Configuration extraction was inside the no-map branch.
+Created through:
 
-Fix:
+    POST /api/v1/projects
 
-Moved it outside the ownership conditional.
+Request:
 
-Mapped and unmapped checks passed.
+```json
+{
+  "name": "P3 Collector Integration Test",
+  "repo_url": "file:///C:/Users/pc/P3-collector-test"
+}
+```
 
-### 16.2 Missing append
+Returned project ID:
 
-Problem:
+    14ce0d21-9ac0-45a5-9944-a152860c1c55
 
-Completed records were not appended to changed_files.
+These IDs apply only to the observed local database.
 
-Fix:
+### 19.3 Bundle generation
 
-Restored one append per completed record inside the loop.
+Generated:
 
-The dependency fixture then returned one changed file.
+    examples/p3_analysis_bundle_local.json
 
-### 16.3 Status placement
+Used the real project ID and the example ownership map.
 
-Problem:
+### 19.4 Analysis submission
 
-Readable status was assigned only for normal paths.
+Submitted once through:
 
-Fix:
+    POST /api/v1/analyses
 
-Moved assignment outside the rename/normal-path conditional.
+Returned IDs:
 
-The rename fixture was subsequently rerun successfully.
+| Record | ID |
+|---|---|
+| Analysis | 15235296-038d-4c57-b96a-b89e1004c389 |
+| Project | 14ce0d21-9ac0-45a5-9944-a152860c1c55 |
+| Change set | f00c7d84-4b00-46a8-b7b8-fe7c11efe582 |
+| Snapshot | 3474f2ce-1704-4ecd-a298-ea86c37cc735 |
 
-### 16.4 Installation requirement
+Returned components:
 
-Problem:
+| Component | ID |
+|---|---|
+| Checkout | 71324bff-a757-48e3-93af-44694107a470 |
+| Payment | 88c026c7-559e-4b1c-bcd2-b0faa64ab029 |
 
-graphify>=0.9.0 could not be installed.
+The response included:
+- Both changed-file records.
+- Supported timeout observations.
+- Declared ownership.
+- Partial-snapshot warnings.
+- Empty relationships.
+- Empty hypotheses.
 
-Correction:
+### 19.5 Separate read request
 
-Used graphifyy>=0.9.0.
+Retrieved through:
 
-Installed version 0.9.129 enabled the small graph-generation check.
+    GET /api/v1/analyses/15235296-038d-4c57-b96a-b89e1004c389
 
-Broader engine compatibility is not established by this check.
+PowerShell:
 
-## 17. Automated Verification
+```powershell
+$savedAnalysis = Invoke-RestMethod -Method Get -Uri "http://127.0.0.1:8000/api/v1/analyses/15235296-038d-4c57-b96a-b89e1004c389"
 
-### 17.1 Command
+$savedAnalysis.change_set.changed_files |
+    Format-Table path, status -AutoSize
 
-    .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_p3_*.py" -v
+$savedAnalysis.components |
+    Format-Table name -AutoSize
+```
 
-### 17.2 Configuration tests
+Observed:
 
-File:
+```text
+path         status
+----         ------
+payment.py   added
+settings.py  modified
+```
 
-    tests/test_p3_config_reader.py
+```text
+name
+----
+Checkout
+Payment
+```
 
-Verified:
+Analysis, project and snapshot IDs matched the POST response.
 
-- Numeric timeout change.
-- Unsupported dynamic expression.
-- Missing declaration stays unknown.
+### 19.6 Result
 
-Total: 3.
+Save-and-read integration passed for this fixture.
 
-### 17.3 Ownership-matching tests
+This verifies that the exported collector data was accepted and could be retrieved through the running backend.
 
-File:
+### 19.7 Limits
 
-    tests/test_p3_component_mapper.py
+Not verified by this P3 exercise:
+- Persistence across a backend restart.
+- Full backend automated suite.
+- Automatic UI-to-collector orchestration.
+- Complete runtime snapshots.
+- Dependency relationships.
+- Hypotheses.
+- Staging experiments.
+- Model A predictions.
+- Production behavior.
 
-Verified:
+P2’s separately reported backend tests are not counted as tests performed by P3.
 
-- Correct folder ownership.
-- Unknown path remains unmapped.
-- Conflicting owners remain ambiguous.
-- Similar folder name does not match.
+## 20. API Use and Duplicate Submissions
 
-Total: 4.
+The exporter does not submit requests automatically.
 
-### 17.4 Map-validation tests
+The local test used PowerShell to submit the generated file.
 
-File:
+Avoid repeating POST /analyses merely to inspect an existing result.
 
-    tests/test_p3_component_map_validation.py
+Use GET with the returned analysis ID.
 
-Verified rejection of:
+Repeated POST behavior and idempotency have not been evaluated by P3.
 
-- Duplicate component IDs.
-- Missing component names.
-- files field supplied as text rather than a list.
-- Parent-directory path such as ../outside.py.
+## 21. Graph Engine Exploration
 
-Tests write temporary JSON files and exercise load_component_map.
+### 21.1 Purpose
 
-Total: 4.
+A limited setup check was performed to understand the eventual handoff.
 
-These cases are not exhaustive validation of every invalid map.
+P4 retains ownership of engine repairs.
 
-### 17.5 Dependency tests
+### 21.2 Existing interface
 
-File:
-
-    tests/test_p3_dependency_reader.py
-
-Verified:
-
-- Changed version.
-- Unchanged version.
-- Unsupported range remains unresolved.
-- Duplicate normalized names remain ambiguous.
-- Missing declaration remains unresolved.
-
-Total: 5.
-
-### 17.6 Git integration tests
-
-File:
-
-    tests/test_p3_git_reader.py
-
-Verified:
-
-- Configuration with and without ownership map.
-- Dependencies with and without ownership map.
-- Identical commits return no changes.
-
-Tests create and clean up temporary repositories.
-
-Total: 3.
-
-### 17.7 Latest result
-
-    Ran 19 tests in 6.625s
-
-    OK
-
-All 19 passed in .venv.
-
-| Area | Count |
-|---|---:|
-| Configuration | 3 |
-| Ownership matching | 4 |
-| Map validation | 4 |
-| Dependency reader | 5 |
-| Git integration | 3 |
-| Total | 19 |
-
-Runtime may vary.
-
-### 17.8 Remaining coverage gaps
-
-Not yet automatically verified:
-
-- Rename handling.
-- Binary handling.
-- Deleted-file line locations.
-- Other malformed map cases.
-- Unsupported configuration/dependency change types.
-- All classification rules.
-- Command-line argument and error behavior.
-
-## 18. Graph Engine Exploration
-
-This section records setup exploration, not completed P3 integration.
-
-### 18.1 Ownership boundary
-
-Person 4 owns graph-engine setup and repairs.
-
-Person 3 provides collected change information to the agreed interface.
-
-### 18.2 Observed graph interface
-
-The inspected engine contains:
-
+Inspected:
 - FailureLensGraphAdapter.load_digraph
 - calculate_blast_radius
 - CLI init and affected commands
 
-load_digraph loads an existing graph.
+load_digraph loads a graph.
 
-The init command builds one from files currently on disk.
+init builds a graph from current on-disk files and writes generated output.
 
-It does not automatically build a graph for an arbitrary historical head commit.
+### 21.3 Observed results
 
-### 18.3 Initial graph
-
-Graph generation on the small test repository succeeded:
-
+Initial graph:
 - 3 nodes.
-- 1 edge.
+- 1 containment edge.
 
-The edge represented file containment, not a caller dependency.
+Later caller example:
+- checkout_service.py calls payment_service.py functionality.
+- Rebuilt graph had 7 nodes and 6 edges.
 
-### 18.4 Caller example
+These counts do not represent services or possible failures.
 
-Added separate test files:
+### 21.4 Incomplete integration
 
-- payment_service.py
-- checkout_service.py
+The collector is not connected to the engine.
 
-The checkout function calls process_payment.
+The affected-command result was not verified in this conversation.
 
-Rebuilt graph:
+### 21.5 Issues for P4
 
-- 7 nodes.
-- 6 edges.
+The inspected code raised questions about:
+- Per-file fallback for unmatched changed files.
+- Approximate symbol spans.
+- Graph-to-commit matching.
+- Heuristic coupling scores.
+- Guessed service labels.
+- Separation of graph labels from declared ownership.
 
-This does not mean seven services or six possible failures.
+These are review findings, not completed repairs.
 
-### 18.5 What remains unverified
+## 22. Bugs Found and Fixed
 
-The affected command’s result for this caller example was not shared.
+| Issue | Fix and verification |
+|---|---|
+| Configuration inside no-map branch | Moved outside conditional; mapped/unmapped tests pass |
+| Missing changed_files append | Restored one append per file; integration tests pass |
+| Status assigned only to normal paths | Moved outside path conditional; rename test passes |
+| Incorrect Graphify installation name | Changed to graphifyy; small graph generation succeeded |
+| Extra docs/docs directory | Intended integration guide moved to docs; its path was previously confirmed in Git status |
 
-The collector is not connected to the graph engine.
+## 23. Remaining Work
 
-No claim is made that impact analysis is correct end to end.
+### 23.1 Model A input agreement
 
-### 18.6 Issues identified in inspected engine code
-
-Items for Person 4 to evaluate:
-
-- Fallback is global rather than per unmatched file.
-- Symbol spans are approximated from neighboring node starts.
-- Version compatibility is not checked by the inspected loading path.
-- Coupling scores are hand-coded heuristics.
-- Service names are guessed from paths.
-- Generated service names must not replace declared ownership.
-
-### 18.7 Generated files
-
-Graph files were written inside the separate test repository:
-
-    .failurelens/
-
-A local .git/info/exclude rule was added there to ignore generated output.
-
-This exclusion is local and not a shared repository policy.
-
-## 19. Team Handoffs
-
-### 19.1 Person 1 — Frontend
-
-Use collector examples to display:
-
-- Commit IDs.
-- Changed files and statuses.
-- Counts and locations.
-- Categories.
-- Ownership and warnings.
-- Configuration/dependency comparisons.
-
-Preserve unknown and unsupported states.
-
-Example screens must be labelled as examples until connected.
-
-### 19.2 Person 2 — Backend
-
-Entry point:
-
-    src.change_analysis.git_reader.get_changed_files
-
-Arguments:
-
-- repo_path
-- base_commit
-- head_commit
-- component_map_path, optional
-
-Returns a dictionary.
-
-Agree on:
-
-- Repository preparation and storage.
-- Allowed repository paths.
-- Request/response format.
-- Error handling.
-- Persistence.
-- Execution model.
-
-A path on a developer laptop is not automatically accessible to the backend server.
-
-### 19.3 Person 4 — Dependency analysis
-
-P3 provides:
-
-- Repository.
-- Base/head commits.
-- Current/previous paths.
-- Change statuses.
-- Old/new line numbers.
-- Binary indicators.
-
-Agree on:
-
-- Callable interface.
-- Graph repository and commit matching.
-- Deleted-code handling.
-- Rename handling.
-- Unmatched-file reporting.
-
-Do not apply old-version line numbers to a new-version graph.
-
-### 19.4 Person 5 — Model A
-
-Requested:
-
-- Full input list.
-- Exact definitions.
-- Calculation rules.
-- Missing-value policy.
-- One-commit versus commit-range prediction unit.
+Required from P5:
+- Full feature list.
+- Exact calculations.
+- Missing-value rules.
+- Prediction unit: one commit or a range.
+- Which values P3 supplies.
 - feature_schema.json if available.
-- Which inputs P3 must provide.
 
-Reply has not yet been supplied in this conversation.
+Do not approximate training features or replace unavailable history with zero.
 
-Do not invent feature values or substitute zero for unavailable history.
+### 23.2 Dependency-analysis connection
 
-The ApacheJIT baseline must not be presented as a validated release-failure predictor.
+Agree with P4 on:
+- Callable interface.
+- Repository and graph version matching.
+- Old/new line handling.
+- Deleted and renamed files.
+- Unsupported or unmatched cases.
 
-## 20. Current Limitations
+Then implement the P3 connector.
 
-1. Committed versions only.
-2. Path-based classification.
-3. Manually declared ownership.
-4. One ownership map used for both rename paths.
-5. No integrated dependency impact.
-6. Binary content not interpreted.
-7. Two approved numeric configuration settings.
-8. Limited supported configuration filenames and change types.
-9. Limited exact numeric dependency pins.
-10. Modified requirements.txt only for detailed integrated dependency comparison.
-11. Declarations are not runtime values.
-12. No compatibility or failure-risk assessment.
-13. Database operations not parsed.
-14. Infrastructure changes not interpreted.
-15. Breaking API changes not detected.
-16. Model A feature extraction pending input agreement.
-17. Backend integration pending agreement.
-18. Automated rename/binary coverage pending.
-19. Final detailed-format scope needs team agreement.
+### 23.3 Backend integration improvements
 
-## 21. Accuracy Rules
+Still needed:
+- Automated exporter-to-backend schema contract test.
+- Agreed snapshot representation for partial source observations.
+- Clear frontend wording for changed owners versus dependency impact.
+- End-to-end orchestration beyond manual commands.
+- Agreement on duplicate submission behavior.
+
+### 23.4 Detailed change scope
+
+The team should decide which formats the demo needs.
+
+Current database, infrastructure and API support is classification only.
+
+Do not assume complete parsers for every format are required.
+
+### 23.5 Documentation and checkpoints
+
+- Update examples/README_P3.md with exporter usage and current test count.
+- Update the integration guide with the verified backend handoff.
+- Check Git status before committing.
+- Keep .env, .venv and generated private/local output out of unintended commits.
+- Confirm later exporter changes are committed and pushed.
+
+## 24. Accuracy Rules
 
 - Changed does not automatically mean risky.
-- Source declarations are not verified runtime values.
+- Source declarations are not runtime values.
 - Categories are not semantic explanations.
 - Ownership is not dependency impact.
 - Unknown owners must not be invented.
-- Ambiguity must remain visible.
+- Ambiguous owners must remain visible.
 - Unsupported values must not be guessed.
 - Missing values must not become zero.
 - Binary counts must not become zero.
-- Missing dependency extraction does not prove removal.
+- Missing extraction does not prove package removal.
 - Version differences do not prove incompatibility.
 - Parser coverage does not prove safety.
 - Static relationships do not prove failure propagation.
+- Request-schema validity does not prove database references exist.
 - Passing tests supports only exercised behavior.
+- Successful local integration does not mean the whole platform is complete.
 
-## 22. Progress Checklist
+## 25. Progress Checklist
 
 ### Completed
 
-- [x] Create change-analysis package.
+- [x] Read repository and commit information.
 - [x] Validate repository roots.
-- [x] Read commit information.
 - [x] Resolve commit references.
 - [x] Collect changed files.
-- [x] Collect counts and line locations.
+- [x] Collect line counts and locations.
 - [x] Classify paths.
 - [x] Load declared ownership maps.
-- [x] Report mapped, unmapped and ambiguous ownership.
+- [x] Preserve mapped, unmapped and ambiguous ownership.
 - [x] Compare supported configuration declarations.
-- [x] Integrate configuration comparison.
-- [x] Parse supported dependency pins.
-- [x] Compare dependency versions from Git.
-- [x] Integrate dependency comparison.
-- [x] Verify both comparisons with and without ownership.
-- [x] Verify identical-commit behavior.
-- [x] Recheck rename/binary fixture manually.
-- [x] Save example outputs and explanation.
-- [x] Confirm first checkpoint pushed to nour.
+- [x] Compare supported dependency declarations.
+- [x] Integrate both comparisons into the collector.
+- [x] Verify both with and without ownership maps.
+- [x] Test identical commits.
+- [x] Test invalid ownership maps.
+- [x] Test identical-content renames and binary files.
+- [x] Save representative examples.
 - [x] Create local .venv.
-- [x] Correct Graphify installation package name.
-- [x] Run small graph-generation checks.
-- [x] Add four invalid-map validation tests.
-- [x] Run all 19 P3 tests successfully in .venv.
+- [x] Merge P2 backend into nour.
+- [x] Implement initial bundle exporter.
+- [x] Export declared components.
+- [x] Preserve ownership consistency checks.
+- [x] Add six exporter tests.
+- [x] Run all 27 P3 tests successfully.
+- [x] Validate an example against P2 request schema.
+- [x] Create local failurelens PostgreSQL database.
+- [x] Apply migration 20261212_0001.
+- [x] Start backend.
+- [x] Create real local API project.
+- [x] Submit collector bundle.
+- [x] Retrieve analysis through separate GET.
+- [x] Verify returned files and components.
 
 ### Pending
 
-- [ ] Confirm integration-guide location.
-- [ ] Add automated rename and binary tests.
-- [ ] Add targeted unsupported-case checks.
-- [ ] Confirm current Git status and later checkpoint sharing.
-- [ ] Agree on detailed formats required by the demo.
-- [ ] Receive Model A definitions from Person 5.
+- [ ] Update companion README and integration guide.
+- [ ] Commit and push latest exporter/integration checkpoint.
+- [ ] Add automated backend-schema contract verification.
+- [ ] Agree on partial snapshot representation.
+- [ ] Receive P5 feature definitions.
 - [ ] Implement assigned Model A features.
-- [ ] Agree and implement backend integration with Person 2.
-- [ ] Agree graph handoff with Person 4.
-- [ ] Connect to the agreed engine interface.
-- [ ] Run a backend-to-collector end-to-end example.
+- [ ] Agree P4 engine interface.
+- [ ] Implement dependency-analysis connection.
+- [ ] Agree any additional detailed readers needed for the demo.
+- [ ] Connect frontend-driven orchestration.
+- [ ] Verify any additional persistence guarantees before claiming them.
 
-## 23. Work Log
+## 26. Work Log
 
 | Stage | Result |
 |---|---|
-| Repository reader | Repository information printed |
-| Commit comparison | Changed files listed |
-| Counts and locations | Known examples matched |
+| Git reader | Repository and change information collected |
 | Classification | Categories and reasons returned |
-| Ownership | Normal, unknown and ambiguous cases verified |
-| Configuration | Supported changes extracted and integrated |
-| Dependency reader | Supported pins parsed and compared |
-| Dependency integration | Version changes appeared in collector |
-| Collector repairs | Append and status-placement issues fixed |
+| Ownership | Normal, unknown and ambiguous cases supported |
+| Configuration | Supported observations integrated |
+| Dependencies | Supported version comparisons integrated |
+| Collector repairs | Append and status/conditional placement fixed |
 | Initial tests | 9 passed |
-| Dependency tests | 14 passed |
-| Dependency integration test | 15 passed |
-| Examples | Outputs saved and README updated |
-| Virtual environment | Created and project dependencies installed |
-| Engine exploration | Small graphs generated; integration not completed |
-| Validation tests | Four invalid-map cases verified |
-| Latest regression run | All 19 passed in .venv |
+| Dependency coverage | 15 passed |
+| Validation coverage | 19 passed |
+| Special-file coverage | 21 passed |
+| Backend merge | P2 backend available on nour |
+| Exporter | Bundle generation added |
+| Schema check | Example accepted by AnalysisBundleCreate |
+| Component export | Declared components and changed owners included |
+| Exporter tests | Combined 27 passed |
+| PostgreSQL | Database created and migration applied |
+| Local API | Started successfully |
+| Project creation | Real local project UUID returned |
+| Analysis POST | Bundle accepted with record IDs |
+| Analysis GET | Expected files and components retrieved |
 
-## 24. Next Step
+## 27. Current Milestone
 
-Add automated rename and binary tests.
+The following path has been verified manually:
 
-These should verify:
+    Git changes
+    → collector JSON
+    → exported backend bundle
+    → POST /api/v1/analyses
+    → GET /api/v1/analyses/{id}
 
-- Previous and destination paths.
-- Readable rename status.
-- Zero line changes for identical renamed content.
-- Binary flag.
-- Null binary counts and locations.
-- Correct changed-file count.
+This is a working local collector-to-backend integration for the tested fixture.
 
-Keep engine repairs with Person 4.
-
-While waiting for Person 5’s feature definitions, continue independent collector validation and backend handoff preparation.
+The next checkpoint is to document and save this work, then continue the agreed Model A and dependency-analysis handoffs.

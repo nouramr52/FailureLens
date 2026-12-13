@@ -1,0 +1,274 @@
+{
+  "project_id": "11111111-1111-4111-8111-111111111111",
+  "change_set": {
+    "base_commit": "a55c3cce927ca807f46613139629dba6f5b131a6",
+    "head_commit": "f2aa42c4c01af0204ed1c4dd463c74da6312cd59",
+    "changed_files": [
+      {
+        "path": "payment.py",
+        "old_path": null,
+        "status": "added",
+        "git_status": "A",
+        "lines_added": 2,
+        "lines_deleted": 0,
+        "is_binary": false,
+        "old_changed_lines": [],
+        "new_changed_lines": [
+          1,
+          2
+        ],
+        "line_location_note": null,
+        "classification": {
+          "path": "payment.py",
+          "categories": [
+            "code"
+          ],
+          "classification_reasons": [
+            {
+              "category": "code",
+              "reason": "Recognized source-code extension: .py"
+            }
+          ],
+          "classification_method": "path_rules_v1"
+        },
+        "old_path_classification": null,
+        "component_mapping": {
+          "path": "payment.py",
+          "mapping_status": "mapped",
+          "matches": [
+            {
+              "component_id": "payment",
+              "component_name": "Payment",
+              "matched_rules": [
+                "Exact file rule: payment.py"
+              ]
+            }
+          ],
+          "provenance": "declared",
+          "map_version": "demo_components_v1",
+          "warning": null
+        },
+        "old_path_component_mapping": null,
+        "configuration_comparison": {
+          "status": "not_applicable",
+          "reason": "Neither path is classified as configuration.",
+          "comparisons": []
+        },
+        "dependency_comparison": {
+          "status": "not_applicable",
+          "reason": "Neither path is classified as dependency.",
+          "comparisons": []
+        }
+      },
+      {
+        "path": "settings.py",
+        "old_path": null,
+        "status": "modified",
+        "git_status": "M",
+        "lines_added": 1,
+        "lines_deleted": 1,
+        "is_binary": false,
+        "old_changed_lines": [
+          1
+        ],
+        "new_changed_lines": [
+          1
+        ],
+        "line_location_note": null,
+        "classification": {
+          "path": "settings.py",
+          "categories": [
+            "code",
+            "configuration"
+          ],
+          "classification_reasons": [
+            {
+              "category": "code",
+              "reason": "Recognized source-code extension: .py"
+            },
+            {
+              "category": "configuration",
+              "reason": "Explicit Python settings-file name."
+            }
+          ],
+          "classification_method": "path_rules_v1"
+        },
+        "old_path_classification": null,
+        "component_mapping": {
+          "path": "settings.py",
+          "mapping_status": "mapped",
+          "matches": [
+            {
+              "component_id": "checkout",
+              "component_name": "Checkout",
+              "matched_rules": [
+                "Exact file rule: settings.py"
+              ]
+            }
+          ],
+          "provenance": "declared",
+          "map_version": "demo_components_v1",
+          "warning": null
+        },
+        "old_path_component_mapping": null,
+        "configuration_comparison": {
+          "status": "compared",
+          "reason": null,
+          "extraction_method": "python_numeric_literals_v1",
+          "comparisons": [
+            {
+              "setting": "PAYMENT_TIMEOUT",
+              "old": {
+                "status": "known",
+                "value": 5
+              },
+              "new": {
+                "status": "known",
+                "value": 1
+              },
+              "comparison_status": "changed"
+            },
+            {
+              "setting": "RETRIES",
+              "old": {
+                "status": "known",
+                "value": 2
+              },
+              "new": {
+                "status": "known",
+                "value": 2
+              },
+              "comparison_status": "unchanged"
+            }
+          ]
+        },
+        "dependency_comparison": {
+          "status": "not_applicable",
+          "reason": "Neither path is classified as dependency.",
+          "comparisons": []
+        }
+      }
+    ],
+    "change_kind": "collected_git_changes",
+    "diff_details": {
+      "configuration_observations": [
+        {
+          "path": "payment.py",
+          "result": {
+            "status": "not_applicable",
+            "reason": "Neither path is classified as configuration.",
+            "comparisons": []
+          }
+        },
+        {
+          "path": "settings.py",
+          "result": {
+            "status": "compared",
+            "reason": null,
+            "extraction_method": "python_numeric_literals_v1",
+            "comparisons": [
+              {
+                "setting": "PAYMENT_TIMEOUT",
+                "old": {
+                  "status": "known",
+                  "value": 5
+                },
+                "new": {
+                  "status": "known",
+                  "value": 1
+                },
+                "comparison_status": "changed"
+              },
+              {
+                "setting": "RETRIES",
+                "old": {
+                  "status": "known",
+                  "value": 2
+                },
+                "new": {
+                  "status": "known",
+                  "value": 2
+                },
+                "comparison_status": "unchanged"
+              }
+            ]
+          }
+        }
+      ],
+      "dependency_observations": [
+        {
+          "path": "payment.py",
+          "result": {
+            "status": "not_applicable",
+            "reason": "Neither path is classified as dependency.",
+            "comparisons": []
+          }
+        },
+        {
+          "path": "settings.py",
+          "result": {
+            "status": "not_applicable",
+            "reason": "Neither path is classified as dependency.",
+            "comparisons": []
+          }
+        }
+      ],
+      "component_map_version": "demo_components_v1",
+      "component_selection_scope": "declared_changed_path_owners_only"
+    }
+  },
+  "snapshot": {
+    "commit_id": "f2aa42c4c01af0204ed1c4dd463c74da6312cd59",
+    "config": {},
+    "missing_fields": [
+      "full_effective_runtime_configuration"
+    ]
+  },
+  "components": [
+    {
+      "name": "Checkout",
+      "path_mapping": {
+        "declared_component_id": "checkout",
+        "path_prefixes": [
+          "checkout/"
+        ],
+        "files": [
+          "settings.py"
+        ],
+        "map_version": "demo_components_v1",
+        "provenance": "declared"
+      }
+    },
+    {
+      "name": "Payment",
+      "path_mapping": {
+        "declared_component_id": "payment",
+        "path_prefixes": [
+          "payment/"
+        ],
+        "files": [
+          "payment.py",
+          "payment gateway.py"
+        ],
+        "map_version": "demo_components_v1",
+        "provenance": "declared"
+      }
+    }
+  ],
+  "relationships": [],
+  "affected_component_names": [
+    "Checkout",
+    "Payment"
+  ],
+  "reasons": [
+    "Collected 2 changed file(s) between the selected commits."
+  ],
+  "warnings": [
+    "Static source observations only; not runtime evidence.",
+    "Snapshot is partial; full runtime configuration was not collected.",
+    "Dependency impact has not been calculated.",
+    "Relationships and hypotheses are not exported.",
+    "affected_component_names contains declared owners of changed paths only, not a calculated dependency blast radius."
+  ],
+  "hypotheses": []
+}
