@@ -52,11 +52,6 @@ export class DashboardWebviewProvider implements vscode.WebviewViewProvider {
             hypothesis: { id: message.id, title: message.title, testScripts: message.tests }
           });
           break;
-        case 'replayIncidentInDocker':
-          vscode.commands.executeCommand('failurelens.replayRootCauseInDocker', {
-            rank: message.rank
-          });
-          break;
         case 'jumpToCode':
           vscode.commands.executeCommand('failurelens.jumpToCode', message.file, message.line);
           break;
@@ -418,14 +413,6 @@ export class DashboardWebviewProvider implements vscode.WebviewViewProvider {
         <div id="cause-label"></div>
         <button class="link-btn code" id="cause-link" type="button"></button>
       </div>
-      <div>
-        <button class="btn btn-primary" id="replay-btn" type="button">
-          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path fill="currentColor" d="M5 3.2v9.6l7.2-4.8z"/>
-          </svg>
-          Replay
-        </button>
-      </div>
     </div>
   </section>
 
@@ -583,11 +570,6 @@ export class DashboardWebviewProvider implements vscode.WebviewViewProvider {
           sendMessage('jumpToCode', { file: top.filePath, line: top.line });
         };
       }
-
-      const rank = top ? top.rank : 1;
-      document.getElementById('replay-btn').onclick = function () {
-        sendMessage('replayIncidentInDocker', { rank: rank });
-      };
     }
 
     function renderHypotheses(hypos) {
@@ -651,6 +633,9 @@ export class DashboardWebviewProvider implements vscode.WebviewViewProvider {
         } else {
           result.className = 'result muted';
           result.textContent = 'Not run';
+        }
+        if (h.priorEvidence) {
+          result.textContent += ' · ' + h.priorEvidence;
         }
 
         const meta = document.createElement('div');
