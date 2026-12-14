@@ -277,6 +277,47 @@ export class KnowledgeGraphService {
     }
   }
 
+  public async resetKnowledge(): Promise<void> {
+    this.summary = null;
+    this.nodeMap.clear();
+    this.fileToNodes.clear();
+    this.incomingEdges.clear();
+    this.outgoingEdges.clear();
+    this.communityLabels.clear();
+    this.clearedNodeIds.clear();
+    this.clearedFiles.clear();
+    this.failedNodeIds.clear();
+    this.failedFiles.clear();
+
+    const root = this.getWorkspaceRoot();
+    if (root) {
+      const flDir = path.join(root, '.failurelens');
+      const gfyDir = path.join(root, 'graphify-out');
+      // The KB is append-only evidence history: a graph reset must not erase it.
+      const keep = new Set(['kb.jsonl', 'logs']);
+      try {
+        if (fs.existsSync(flDir)) {
+          for (const entry of await fs.promises.readdir(flDir)) {
+            if (!keep.has(entry)) {
+              await fs.promises.rm(path.join(flDir, entry), { recursive: true, force: true });
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[FailureLens] Error removing .failurelens directory:', err);
+      }
+      try {
+        if (fs.existsSync(gfyDir)) {
+          await fs.promises.rm(gfyDir, { recursive: true, force: true });
+        }
+      } catch (err) {
+        console.warn('[FailureLens] Error removing graphify-out directory:', err);
+      }
+    }
+
+    this.onGraphChangedEmitter.fire(null);
+  }
+
   public async tryLoadExistingGraph(): Promise<boolean> {
     const root = this.getWorkspaceRoot();
     if (!root) {

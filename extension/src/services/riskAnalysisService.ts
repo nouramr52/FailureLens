@@ -5,6 +5,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import { ReleaseRisk, RiskDecision, Hypothesis, AffectedComponent, PreventiveSuggestion, RecommendedTest } from '../types';
 import { KnowledgeGraphService } from './knowledgeGraphService';
+import { EvidenceStore, describePrior } from './evidenceStore';
 
 const execAsync = promisify(exec);
 
@@ -261,6 +262,15 @@ interface PartRecord extends ScorePart {
   key: string;
   failures: ParsedFailure[];
   conclusion: string;
+  environment?: 'container' | 'host';
+}
+
+function evidenceKey(hypothesis: Hypothesis) {
+  return {
+    failureCategory: hypothesis.failureCategory,
+    affectedComponent: hypothesis.affectedComponent,
+    changedComponent: hypothesis.changedComponent
+  };
 }
 
 function measureTestRun(passed: boolean, files: string[], output: string): TestMeasurement {
@@ -579,6 +589,8 @@ export class RiskAnalysisService {
   private affectedComponents: AffectedComponent[] = [];
   private suggestions: PreventiveSuggestion | null = null;
   private lastDiffKey = '';
+  // Changed files that already triggered a graph rebuild, so a file the engine cannot parse rebuilds once, not forever.
+  private graphRefreshTried = new Set<string>();
   private partRecords = new Map<string, PartRecord>();
   private manualStatus = new Map<string, { status: Hypothesis['status']; evidence?: string }>();
   private analyzeQueue: Promise<void> = Promise.resolve();
@@ -737,6 +749,86 @@ export class RiskAnalysisService {
     };
   }
 
+  public async resetState(): Promise<void> {
+    this.initializeDefaultData();
+    this.currentRisk = {
+      decision: 'DEPLOY',
+      score: 0,
+      confidence: 'HIGH',
+      analyzedAt: new Date(),
+      summary: 'Knowledge graph reset. Run "FailureLens: Initialize Project Knowledge Graph" to analyze this repository.',
+      stagedFilesCount: 0,
+      linesAdded: 0,
+      linesDeleted: 0
+    };
+    this.lastDiffKey = '';
+    this.partRecords.clear();
+    this.manualStatus.clear();
+
+    if (this.context) {
+      try {
+        await this.context.workspaceState.update('failurelens.analysisState', undefined);
+      } catch (err) {
+        console.warn('[FailureLens] Error clearing analysisState from workspaceState:', err);
+      }
+    }
+
+    const filePath = this.getStateFilePath();
+    if (filePath && fs.existsSync(filePath)) {
+      try {
+        await fs.promises.unlink(filePath);
+      } catch (err) {
+        console.warn('[FailureLens] Error removing analysis-state.json file:', err);
+      }
+    }
+
+    this.onRiskChangedEmitter.fire(this.currentRisk);
+    this.onHypothesesChangedEmitter.fire(this.hypotheses);
+    this.onComponentsChangedEmitter.fire(this.affectedComponents);
+  }
+
+  private evidenceStore(): EvidenceStore | null {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    return root ? new EvidenceStore(root) : null;
+  }
+
+  /** Appends the measured outcome of each run hypothesis to the KB. Untested results are not evidence. */
+  private recordEvidence(owners: Hypothesis[], files: string[], output: string, environment: 'container' | 'host'): void {
+    const store = this.evidenceStore();
+    if (!store || owners.length === 0) {
+      return;
+    }
+    try {
+      const logRef = store.saveLog(output);
+      for (const owner of owners) {
+        const current = this.hypotheses.find((item) => item.id === owner.id && item.title === owner.title);
+        if (!current || (current.status !== 'CONFIRMED' && current.status !== 'REJECTED')) {
+          continue;
+        }
+        store.append(evidenceKey(current), {
+          testFiles: files,
+          outcome: current.status,
+          source: 'test',
+          environment,
+          passPercent: current.passPercent,
+          logRef
+        });
+      }
+    } catch (err) {
+      console.warn('[FailureLens] Error writing evidence to kb.jsonl:', err);
+    }
+  }
+
+  public getPriorEvidenceRecords() {
+    const store = this.evidenceStore();
+    if (!store) {
+      return [];
+    }
+    return this.hypotheses
+      .map((hypothesis) => ({ hypothesis, prior: store.priorFor(evidenceKey(hypothesis)) }))
+      .filter((item) => item.prior);
+  }
+
   public getRisk(): ReleaseRisk | null {
     return this.currentRisk;
   }
@@ -861,6 +953,20 @@ export class RiskAnalysisService {
     let nextHypotheses: Hypothesis[] = [];
     this.affectedComponents = [];
     if (this.knowledgeService && this.knowledgeService.isInitialized() && workspaceFolder) {
+      // New files are invisible to a graph built before they existed: rebuild before computing the blast radius.
+      const missing = changedFiles.filter((file) =>
+        !this.graphRefreshTried.has(file) &&
+        this.knowledgeService!.getNodesForFile(file).length === 0 &&
+        fs.existsSync(path.join(workspaceFolder, file))
+      );
+      if (missing.length > 0) {
+        missing.forEach((file) => this.graphRefreshTried.add(file));
+        try {
+          await this.knowledgeService.initializeGraph();
+        } catch (err) {
+          console.warn('[FailureLens] Graph refresh for new files failed:', err);
+        }
+      }
       try {
         const linesPath = path.join(workspaceFolder, '.failurelens', 'diff-lines.json');
         await fs.promises.mkdir(path.dirname(linesPath), { recursive: true });
@@ -948,6 +1054,13 @@ export class RiskAnalysisService {
       summary = `None of the ${recommendedTests.length} selected tests have run. Deploy stays on caution.`;
     }
 
+    // A card with no test is unverified change: passing the other parts must not turn it into DEPLOY.
+    const untestable = this.hypotheses.filter((item) => (item.testScripts || []).length === 0 && item.status === 'UNTESTED');
+    if (decision === 'DEPLOY' && untestable.length > 0) {
+      decision = 'CAUTION';
+      summary = `${summary} ${untestable.map((item) => item.title).join('; ')}: deploy stays on caution.`;
+    }
+
     this.suggestions = {
       recommendedTests: recommendedTests.map((test) => this.decorateTest(test)),
       rolloutStrategy: {
@@ -959,10 +1072,18 @@ export class RiskAnalysisService {
       }
     };
 
+    // HIGH only when every measured part ran isolated in a container.
+    const measured = parts
+      .map((item) => this.measurementFor((item.testScripts || []).map((test) => test.file)))
+      .filter((record): record is PartRecord => Boolean(record));
+    const confidence: ReleaseRisk['confidence'] = measured.length === 0
+      ? 'LOW'
+      : measured.every((record) => record.environment === 'container') ? 'HIGH' : 'MEDIUM';
+
     this.currentRisk = {
       decision,
       score,
-      confidence: 'HIGH',
+      confidence,
       analyzedAt: new Date(),
       summary,
       stagedFilesCount: changedFiles.length,
@@ -980,6 +1101,9 @@ export class RiskAnalysisService {
     if (item) {
       this.manualStatus.set(id, { status, evidence });
       item.status = status;
+      if (status === 'CONFIRMED' || status === 'REJECTED') {
+        this.evidenceStore()?.append(evidenceKey(item), { testFiles: [], outcome: status, source: 'manual' });
+      }
       if (evidence) {
         item.evidence = evidence;
       }
@@ -992,16 +1116,17 @@ export class RiskAnalysisService {
     passed: boolean,
     files: string[],
     evidence: string,
-    hypothesisId?: string
+    hypothesisId?: string,
+    environment: 'container' | 'host' = 'host'
   ): Promise<{ risk: ReleaseRisk; conclusion: string }> {
     const measured = measureTestRun(passed, files, evidence);
     const owners = this.hypothesesForRun(files, hypothesisId);
     const owner = this.singleOwner(files, owners, hypothesisId);
     if (owner) {
-      this.storeHypothesisResult(files, measured, passed, evidence, [owner]);
+      this.storeHypothesisResult(files, measured, passed, evidence, [owner], environment);
       this.manualStatus.delete(owner.id);
     } else {
-      this.storeFileSlices(files, measured, passed, evidence);
+      this.storeFileSlices(files, measured, passed, evidence, environment);
     }
     if (this.knowledgeService) {
       try {
@@ -1018,7 +1143,8 @@ export class RiskAnalysisService {
       }
     }
     const risk = await this.analyzeStagedDiff();
-    const partText = describeTestConclusion(passed, files, evidence, owners);
+    this.recordEvidence(owner ? [owner] : owners, files, evidence, environment);
+    const partText = `[${environment}] ${describeTestConclusion(passed, files, evidence, owners)}`;
     const conclusion = `${partText}\n${risk.summary}`;
     return { risk, conclusion };
   }
@@ -1042,7 +1168,8 @@ export class RiskAnalysisService {
     measured: TestMeasurement,
     passed: boolean,
     evidence: string,
-    owners: Hypothesis[]
+    owners: Hypothesis[],
+    environment: 'container' | 'host' = 'host'
   ): PartRecord {
     const key = partKey(files);
     return {
@@ -1053,7 +1180,8 @@ export class RiskAnalysisService {
       skipped: measured.skipped,
       uncovered: measured.uncovered,
       failures: measured.failures,
-      conclusion: describeTestConclusion(passed, files, evidence, owners)
+      conclusion: `[${environment}] ${describeTestConclusion(passed, files, evidence, owners)}`,
+      environment
     };
   }
 
@@ -1077,7 +1205,8 @@ export class RiskAnalysisService {
     measured: TestMeasurement,
     passed: boolean,
     evidence: string,
-    owners: Hypothesis[]
+    owners: Hypothesis[],
+    environment: 'container' | 'host'
   ): void {
     const slices = parseFileSlices(evidence, files);
     const covered = slices?.filter((slice) => files.some((file) => sameFile(file, slice.file))) || [];
@@ -1093,7 +1222,7 @@ export class RiskAnalysisService {
           uncovered: 0,
           failures: failuresForFiles(measured.failures, [slice.file])
         };
-        const record = this.recordFromMeasurement([slice.file], sliceMeasured, passed, evidence, owners);
+        const record = this.recordFromMeasurement([slice.file], sliceMeasured, passed, evidence, owners, environment);
         this.partRecords.set(record.key, record);
       }
       return;
@@ -1101,11 +1230,11 @@ export class RiskAnalysisService {
     for (const file of files) {
       this.partRecords.delete(partKey([file]));
     }
-    const record = this.recordFromMeasurement(files, measured, passed, evidence, owners);
+    const record = this.recordFromMeasurement(files, measured, passed, evidence, owners, environment);
     this.partRecords.set(record.key, record);
   }
 
-  private storeFileSlices(files: string[], measured: TestMeasurement, passed: boolean, evidence: string): void {
+  private storeFileSlices(files: string[], measured: TestMeasurement, passed: boolean, evidence: string, environment: 'container' | 'host'): void {
     const slices = parseFileSlices(evidence, files);
     if (!slices) {
       return;
@@ -1124,7 +1253,7 @@ export class RiskAnalysisService {
         failures: failuresForFiles(measured.failures, [slice.file])
       };
       const owners = this.hypothesesForRun([slice.file]);
-      const record = this.recordFromMeasurement([slice.file], sliceMeasured, passed, evidence, owners);
+      const record = this.recordFromMeasurement([slice.file], sliceMeasured, passed, evidence, owners, environment);
       this.partRecords.delete(partKey(files));
       this.partRecords.set(record.key, record);
     }
@@ -1152,11 +1281,13 @@ export class RiskAnalysisService {
       skipped: singles.reduce((sum, record) => sum + record.skipped, 0),
       uncovered: singles.reduce((sum, record) => sum + record.uncovered, 0),
       failures: singles.flatMap((record) => record.failures).slice(0, 6),
-      conclusion: singles.map((record) => record.conclusion).filter(Boolean).join('\n')
+      conclusion: singles.map((record) => record.conclusion).filter(Boolean).join('\n'),
+      environment: singles.every((record) => record.environment === 'container') ? 'container' : 'host'
     };
   }
 
-  private decorateHypothesis(hypothesis: Hypothesis): Hypothesis {
+  private decorateHypothesis(input: Hypothesis): Hypothesis {
+    const hypothesis = { ...input, priorEvidence: describePrior(this.evidenceStore()?.priorFor(evidenceKey(input)) ?? null) };
     const files = (hypothesis.testScripts || []).map((test) => test.file);
     const record = this.measurementFor(files);
     if (!record) {

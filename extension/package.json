@@ -66,14 +66,24 @@
           "group": "navigation@2"
         },
         {
+          "command": "failurelens.initTestDependencies",
+          "when": "view == failurelens.views.dashboard",
+          "group": "navigation@2"
+        },
+        {
           "command": "failurelens.openDashboard",
           "when": "view == failurelens.views.dashboard",
           "group": "navigation@3"
         },
         {
-          "command": "failurelens.showDockerLogs",
+          "command": "failurelens.resetKnowledgeGraph",
           "when": "view == failurelens.views.dashboard",
           "group": "navigation@4"
+        },
+        {
+          "command": "failurelens.showDockerLogs",
+          "when": "view == failurelens.views.dashboard",
+          "group": "navigation@5"
         }
       ],
       "view/item/context": [
@@ -97,6 +107,12 @@
         "icon": "$(zap)"
       },
       {
+        "command": "failurelens.initTestDependencies",
+        "title": "FailureLens: Initialize / Update Test Dependencies (Docker)",
+        "category": "FailureLens",
+        "icon": "$(package)"
+      },
+      {
         "command": "failurelens.updateKnowledgeGraph",
         "title": "FailureLens: Re-Sync Knowledge Graph",
         "category": "FailureLens",
@@ -107,6 +123,12 @@
         "title": "FailureLens: Open Interactive Knowledge Graph",
         "category": "FailureLens",
         "icon": "$(graph)"
+      },
+      {
+        "command": "failurelens.resetKnowledgeGraph",
+        "title": "FailureLens: Reset Repository Knowledge & State",
+        "category": "FailureLens",
+        "icon": "$(trash)"
       },
       {
         "command": "failurelens.signIn",
@@ -183,12 +205,6 @@
         "category": "FailureLens"
       },
       {
-        "command": "failurelens.replayRootCauseInDocker",
-        "title": "Replay in Docker",
-        "category": "FailureLens",
-        "icon": "$(debug-restart)"
-      },
-      {
         "command": "failurelens.jumpToCode",
         "title": "Jump to Code",
         "category": "FailureLens",
@@ -208,11 +224,6 @@
       {
         "command": "failurelens.toggleNotifications",
         "title": "FailureLens: Toggle Notifications",
-        "category": "FailureLens"
-      },
-      {
-        "command": "failurelens.simulateIncident",
-        "title": "FailureLens: Simulate/Toggle Active Incident (Demo)",
         "category": "FailureLens"
       }
     ],
@@ -259,7 +270,7 @@
         "failurelens.docker.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Use local Docker daemon for hypothesis validations and root cause replays."
+          "description": "Use local Docker daemon for hypothesis validations (docker compose)."
         },
         "failurelens.pythonPath": {
           "type": "string",

@@ -90,6 +90,19 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
       } else {
         reply = 'No critical nodes identified yet. Initialize the knowledge graph to calculate node centrality.';
       }
+    } else if (qLower.includes('history') || qLower.includes('prior') || qLower.includes('before') || qLower.includes('evidence')) {
+      const priors = this.riskService.getPriorEvidenceRecords();
+      if (priors.length > 0) {
+        reply = 'Prior validation results from the local evidence store (context only, not current results):<br/>' + priors
+          .map(({ hypothesis, prior }) => `• <strong>${esc(hypothesis.title)}</strong>: ${esc(prior!.record.outcome)} ${esc(prior!.record.source === 'manual' ? 'manually' : 'in ' + (prior!.record.environment || 'host'))} on ${esc(prior!.record.ts.slice(0, 10))} — <em>${prior!.applicability}</em>`)
+          .join('<br/>');
+        citations = priors
+          .filter(({ prior }) => prior!.record.logRef)
+          .map(({ prior }, i) => ({ id: `LOG-${i + 1}`, title: prior!.record.logRef as string, file: prior!.record.logRef, line: 1, kind: 'code' as const }));
+        citationHeading = 'Raw test logs';
+      } else {
+        reply = 'No prior evidence for the current hypotheses. Run their tests to start the evidence history.';
+      }
     } else if (qLower.includes('feature')) {
       if (summary) {
         reply = `FailureLens identified <strong>${summary.communities} feature domains</strong> connecting <strong>${summary.nodes} components</strong> and <strong>${summary.edges} dependency links</strong> in this repository.`;
@@ -116,11 +129,13 @@ export class ChatWebviewProvider implements vscode.WebviewViewProvider {
       const ready = this.dockerService.isAvailable();
       const waiting = hypotheses.length;
       if (ready) {
-        reply = 'Docker is running, but no experiment environment (Checkout + Payment + fault injection) is configured, ' +
-          `so container experiments are reported as <strong>not run</strong>. ${waiting} hypothesis(es) can still be checked with their local test scripts.`;
+        reply = waiting > 0
+          ? `Docker is ready and can validate <strong>${waiting}</strong> hypothesis(es).`
+          : 'Docker is ready. No active changes need a container run.';
       } else {
-        reply = 'Docker is not available, so container experiments are reported as <strong>not run</strong>. ' +
-          `${waiting} hypothesis(es) can still be checked with their local test scripts.`;
+        reply = waiting > 0
+          ? `Docker is unavailable, so tests run on the host (not isolated). <strong>${waiting}</strong> hypothesis(es) can still be checked.`
+          : 'Docker is unavailable, so tests run on the host (not isolated). No active changes need a run.';
       }
     } else if (this.knowledgeService && (qLower.includes('depend') || qLower.includes('call') || qLower.includes('who') || qLower.includes('what') || qLower.includes('where'))) {
       reply = this.knowledgeService.queryGraph(question);

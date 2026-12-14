@@ -141,6 +141,12 @@ export class HypothesesTreeProvider implements vscode.TreeDataProvider<vscode.Tr
       descItem.iconPath = new vscode.ThemeIcon('quote');
       details.push(descItem);
 
+      if (hypothesis.priorEvidence) {
+        const priorItem = new BaseTreeItem(hypothesis.priorEvidence);
+        priorItem.iconPath = new vscode.ThemeIcon('history');
+        details.push(priorItem);
+      }
+
       if (hypothesis.evidence) {
         const evItem = new BaseTreeItem(hypothesis.evidence.split('\n')[0]);
         evItem.tooltip = hypothesis.evidence;
@@ -330,15 +336,6 @@ export class ActiveIncidentTreeProvider implements vscode.TreeDataProvider<vscod
       const commitItem = new BaseTreeItem(`Commit: ${rc.commitHash} - "${rc.commitMessage}"`);
       commitItem.iconPath = new vscode.ThemeIcon('git-commit');
       details.push(commitItem);
-
-      const replayItem = new BaseTreeItem('▶ Replay this root cause in Local Docker');
-      replayItem.iconPath = new vscode.ThemeIcon('debug-restart');
-      replayItem.command = {
-        command: 'failurelens.replayRootCauseInDocker',
-        title: 'Replay in Local Docker',
-        arguments: [rc]
-      };
-      details.push(replayItem);
 
       return Promise.resolve(details);
     }

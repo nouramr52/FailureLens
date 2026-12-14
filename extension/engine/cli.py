@@ -32,6 +32,52 @@ except ImportError:
     from visualizer import generate_graph_html, classify_change_impact, inject_change_overlay
     from adapter import FailureLensGraphAdapter
 
+GENERATED_DIRS = (".failurelens/", "graphify-out/")
+
+
+def working_tree_state(root: Path) -> Dict[str, Any]:
+    """Whether the scanned files equal the commit recorded as built_at_commit.
+
+    init reads files from disk, so a dirty tree means the graph does not describe HEAD.
+    clean is None when root is not a Git repository.
+    """
+    import subprocess
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain", "-uall"],
+            cwd=root, capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {"clean": None, "dirtyPaths": []}
+    if proc.returncode != 0:
+        return {"clean": None, "dirtyPaths": []}
+    dirty = []
+    for line in proc.stdout.splitlines():
+        path = line[3:].strip().strip('"').split(" -> ")[-1].replace("\\", "/")
+        if path and not path.startswith(GENERATED_DIRS):
+            dirty.append(path)
+    return {"clean": not dirty, "dirtyPaths": dirty}
+
+
+def graph_match(G: nx.DiGraph, root: Path, files: List[str]) -> Dict[str, bool]:
+    """For each changed path: does the graph hold any node from that file?
+
+    False means unmatched (not code, deleted, or not scanned). It never means "no impact".
+    """
+    def norm(value: str) -> str:
+        value = str(value or "").replace("\\", "/")
+        if Path(value).is_absolute():
+            try:
+                value = Path(value).resolve().relative_to(root).as_posix()
+            except ValueError:
+                pass
+        return value[2:] if value.startswith("./") else value
+
+    known = {norm(data.get("source_file")) for _, data in G.nodes(data=True)}
+    known.discard("")
+    return {f: norm(f) in known for f in files}
+
+
 def cmd_init(workspace_path: Path):
     try:
         from src.engine.core.extract import extract
@@ -87,6 +133,13 @@ def cmd_init(workspace_path: Path):
     # Export graph.json (directed=True with commit provenance)
     to_json(G, communities, str(adapter.graph_json_path), community_labels=community_labels, force=True)
 
+    # built_at_commit is only true for a clean tree; record which it was (flag, never refuse:
+    # the extension builds graphs of work in progress on purpose).
+    tree = working_tree_state(root)
+    graph_data = json.loads(adapter.graph_json_path.read_text(encoding="utf-8"))
+    graph_data["built_from_clean_tree"] = tree["clean"]
+    adapter.graph_json_path.write_text(json.dumps(graph_data), encoding="utf-8")
+
     # Export graph.html (Vis.js interactive visualization)
     generate_graph_html(G, communities, adapter.graph_html_path, community_labels=community_labels)
 
@@ -122,7 +175,10 @@ def cmd_init(workspace_path: Path):
         "godNodes": crit_nodes,
         "graphJson": str(adapter.graph_json_path),
         "graphHtml": str(adapter.graph_html_path),
-        "reportPath": str(adapter.report_path)
+        "reportPath": str(adapter.report_path),
+        "builtAtCommit": graph_data.get("built_at_commit"),
+        "workingTreeClean": tree["clean"],
+        "dirtyPaths": tree["dirtyPaths"][:50]
     }
     print(json.dumps(result))
 
@@ -163,6 +219,7 @@ def cmd_affected(workspace_path: Path, files: List[str], lines_path: str = ""):
 
     result = {
         "status": "success",
+        "graphMatch": graph_match(G, root, changed),
         "affectedComponents": affected,
         "hypotheses": hypotheses,
         "recommendedTests": tests

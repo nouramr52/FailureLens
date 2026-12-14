@@ -111,16 +111,24 @@ def _tests_for(tests: List[Dict[str, str]], files: List[str], labels_by_file: Di
 
 
 def _direct_callers(G: nx.DiGraph, node_id: str) -> List[Dict[str, Any]]:
-    """Production functions that actually call this node. Tests are excluded."""
+    """Production code that calls this node, or imports it by name. Tests are excluded.
+
+    A by-name import from another file counts because Express route files pass
+    handlers by reference (router.post('/x', handler)): the graph has no call edge,
+    only the route file's import of that handler.
+    """
     callers: List[Dict[str, Any]] = []
     seen: Set[str] = set()
+    own = _norm_path(G.nodes[node_id].get("source_file") or "")
     for pred in G.predecessors(node_id):
         relation = _edge_relation(G, pred, node_id)
-        if relation not in ("calls", "inherits", "extends"):
+        if relation not in ("calls", "inherits", "extends", "imports"):
             continue
         pdata = G.nodes[pred]
         src = _norm_path(pdata.get("source_file") or "")
         if not src or _is_test_path(src) or pred in seen:
+            continue
+        if relation == "imports" and src == own:
             continue
         seen.add(pred)
         callers.append({
@@ -197,7 +205,8 @@ def generate_hypotheses_from_graph(
         def caller_tests(caller: Dict[str, Any]) -> int:
             return len(_tests_for(recommended, [caller["filePath"], file_path], labels_by_file))
 
-        callers.sort(key=caller_tests, reverse=True)
+        # Most tests first; on a tie a real call beats a by-name import.
+        callers.sort(key=lambda c: (caller_tests(c), c["viaRelation"] != "imports"), reverse=True)
         top_caller = callers[0]
         caller_svc = top_caller.get("serviceName") or svc
 
@@ -322,7 +331,7 @@ def generate_hypotheses_from_graph(
     pool = list(best_by_file.values())
     ranked: List[Dict[str, Any]] = []
     seen_tests: Set[str] = set()
-    while pool and len(ranked) < 4:
+    while pool and len(ranked) < 8:
         def score(item: Dict[str, Any]) -> tuple:
             names = {_norm_path(test.get("file") or "") for test in item["testScripts"]}
             novel = len(names - seen_tests)
@@ -350,38 +359,66 @@ def generate_hypotheses_from_graph(
         hypothesis.pop("_label", None)
         hypotheses.append(hypothesis)
 
-    # A changed test script is run itself. It is not covered by another test.
-    if not hypotheses and edited_tests and not modified_items:
+    # A changed or new test script is run itself, unless a card already runs it.
+    running = {_norm_path(t.get("file") or "") for h in hypotheses for t in h["testScripts"]}
+    by_file = {_norm_path(t.get("file") or ""): t for t in recommended}
+    for test_file in edited_tests:
+        norm = _norm_path(test_file)
+        if norm in running:
+            continue
+        running.add(norm)
         hypotheses.append({
-            "id": "h1",
-            "title": "Run the edited test",
+            "title": f"Run the edited test {Path(norm).name}",
             "failureCategory": "REGRESSION",
-            "description": (
-                f"{edited_tests[0]} changed. Run that test file. "
-                "A test script is the check, so nothing else is selected to test it."
-            ),
+            "description": f"{norm} changed. Run that test file: a test script is its own check.",
             "status": "UNTESTED",
             "impact": "MEDIUM",
-            "affectedComponent": edited_tests[0],
+            "affectedComponent": norm,
+            "changedComponent": norm,
             "serviceName": "Tests",
-            "dockerTestCommand": f"pytest {edited_tests[0]}"
+            "testScripts": [by_file.get(norm) or {"file": norm, "reason": "edited test; run this file", "runner": _runner_for(norm)}],
+            "dockerTestCommand": norm,
         })
 
-    # Fallback hypothesis if none generated
-    if not hypotheses and modified_items:
+    # Changed files no card tests are reported, never dropped: deploy must not read them as safe.
+    changed_files: List[str] = []
+    for mod in modified_items:
+        norm = _norm_path(mod["filePath"])
+        if norm not in changed_files:
+            changed_files.append(norm)
+    # A file is covered when a test some card runs links to any node in it.
+    run_tests = {_norm_path(t.get("file") or "") for h in hypotheses for t in h["testScripts"]}
+    touched: Set[str] = set()
+    for node_id, data in G.nodes(data=True):
+        if _norm_path(data.get("source_file") or "") in run_tests:
+            touched.update(_norm_path(G.nodes[s].get("source_file") or "") for s in G.successors(node_id))
+    uncovered = [
+        f for f in changed_files
+        if f not in touched and not any(
+            any(_test_covers(t, f, labels_by_file) for t in h["testScripts"])
+            or (h["testScripts"] and f in (h.get("changedComponent"), h.get("affectedComponent")))
+            for h in hypotheses
+        )
+    ]
+    if uncovered:
+        shown = ", ".join(uncovered[:6]) + (f" and {len(uncovered) - 6} more" if len(uncovered) > 6 else "")
         hypotheses.append({
-            "id": "h1",
-            "title": "Behavioral Regression in Dependent Callers",
+            "title": f"No covering test for {len(uncovered)} changed file(s)",
             "failureCategory": "REGRESSION",
-            "description": "Modified components introduce behavioral changes across dependent callers in the blast radius.",
+            "description": f"No test exercises {shown}. Their behavior is unverified, so deploy stays on caution.",
             "status": "UNTESTED",
             "impact": "MEDIUM",
-            "affectedComponent": modified_items[0]["filePath"],
-            "serviceName": modified_items[0].get("serviceName", "Core Service"),
-            "dockerTestCommand": "pytest"
+            "affectedComponent": uncovered[0],
+            "changedComponent": uncovered[0],
+            "uncoveredFiles": uncovered,
+            "serviceName": "Core Service",
+            "testScripts": [],
+            "dockerTestCommand": "",
         })
 
-    return hypotheses[:4]
+    for index, hypothesis in enumerate(hypotheses, start=1):
+        hypothesis["id"] = f"h{index}"
+    return hypotheses
 
 _SKIP_WALK_DIRS = {
     ".git", "node_modules", "out", "dist", "__pycache__", ".vscode",
@@ -470,19 +507,34 @@ def find_relevant_tests(
             if comp.get("isModified"):
                 modified_files.append(file_path)
 
+    # The cap is shared out across changed files, so one big class cannot take every slot.
+    # Within a file: a test on an edited symbol beats one on a caller, which beats a file import.
+    modified_ids = {c.get("nodeId") for c in affected_components if c.get("isModified") and c.get("nodeId")}
+    by_target: Dict[str, List[tuple]] = {}
     for node_id, data in G.nodes(data=True):
         src = _norm_path(data.get("source_file") or "")
         if not _is_test_path(src):
             continue
+        best = None
         for succ in G.successors(node_id):
-            if succ in cover_ids:
-                label = G.nodes[succ].get("label", succ)
-                add(src, f"covers {label}")
-                break
             succ_file = _norm_path(G.nodes[succ].get("source_file") or "")
-            if succ_file and succ_file in cover_files and succ_file != src:
-                add(src, f"imports {succ_file}")
-                break
+            if succ in cover_ids:
+                rank = 0 if succ in modified_ids else 1
+                candidate = (rank, f"covers {G.nodes[succ].get('label', succ)}", succ_file)
+            elif succ_file and succ_file in cover_files and succ_file != src:
+                candidate = (2, f"imports {succ_file}", succ_file)
+            else:
+                continue
+            if best is None or candidate[0] < best[0]:
+                best = candidate
+        if best is not None:
+            by_target.setdefault(best[2], []).append((best[0], src, best[1]))
+    queues = [sorted(items, key=lambda item: item[0]) for _, items in sorted(by_target.items(), key=lambda kv: min(i[0] for i in kv[1]))]
+    while any(queues):
+        for queue in queues:
+            if queue:
+                _, src, reason = queue.pop(0)
+                add(src, reason)
 
     names_needed: Dict[str, str] = {}
     for file_path in modified_files:
@@ -517,7 +569,10 @@ def find_relevant_tests(
         if name in names_needed:
             add(src, f"name matches {Path(names_needed[name]).name}")
 
+    # An edited or new test is the most direct check there is: never drop it for the cap.
     for test_file in edited_test_files:
-        add(test_file, "edited test; run this file")
+        if test_file not in seen:
+            seen.add(test_file)
+            results.append({"file": test_file, "reason": "edited test; run this file", "runner": _runner_for(test_file)})
 
-    return results[:8]
+    return results

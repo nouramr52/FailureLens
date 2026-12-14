@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { exec } from 'child_process';
 import { promisify } from 'util';
@@ -12,7 +13,7 @@ import { DashboardWebviewProvider } from './providers/dashboardWebviewProvider';
 import { ChatWebviewProvider } from './providers/chatWebviewProvider';
 import { CodeRiskProvider } from './providers/codeLensProvider';
 import { GraphWebviewPanel } from './providers/graphWebviewPanel';
-import { Hypothesis, IncidentRootCause, RecommendedTest } from './types';
+import { Hypothesis, RecommendedTest } from './types';
 import { testRunDisposition } from './services/experimentOutcome';
 
 const execAsync = promisify(exec);
@@ -66,7 +67,8 @@ async function runHypotheses(
               progress.report({ message: update.message });
             }
           },
-          token
+          token,
+          { hypothesisId: hypothesis.id, kind: hypothesis.failureCategory }
         );
         const disposition = testRunDisposition(res);
         if (disposition === 'cancelled') {
@@ -78,7 +80,7 @@ async function runHypotheses(
           return;
         }
         const files = tests.map((test) => test.file);
-        await riskService.applyTestRunResult(res.success, files, res.output, hypothesis.id);
+        await riskService.applyTestRunResult(res.success, files, res.output, hypothesis.id, res.environment);
         if (!res.success) {
           sawFailure = true;
         }
@@ -128,7 +130,8 @@ async function runCoveringTests(
             progress.report({ message: update.message });
           }
         },
-        token
+        token,
+        { hypothesisId, kind: riskService.getHypotheses().find((item) => item.id === hypothesisId)?.failureCategory }
       );
       const disposition = testRunDisposition(res);
       if (disposition === 'cancelled') {
@@ -139,7 +142,7 @@ async function runCoveringTests(
         return;
       }
       const files = tests.map((test) => test.file);
-      const { conclusion } = await riskService.applyTestRunResult(res.success, files, res.output, hypothesisId);
+      const { conclusion } = await riskService.applyTestRunResult(res.success, files, res.output, hypothesisId, res.environment);
       if (extensionUri && knowledgeService && knowledgeService.isInitialized()) {
         GraphWebviewPanel.createOrShow(extensionUri, knowledgeService);
       }
@@ -151,6 +154,42 @@ async function runCoveringTests(
       }
     }
   );
+}
+
+let depsInstall: Thenable<void> | null = null;
+
+/** Installs or updates the repo's test dependencies in Docker, with a progress notification. */
+function initTestDependencies(dockerService: DockerRunnerService): Thenable<void> {
+  if (depsInstall) {
+    dockerService.showLogs();
+    return depsInstall;
+  }
+  depsInstall = vscode.window
+    .withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'FailureLens: Installing test dependencies in Docker…' },
+      () => dockerService.initializeDeps()
+    )
+    .then((report) => {
+      if (report.status === 'ready') {
+        vscode.window.showInformationMessage('FailureLens: Test dependencies are installed in Docker and up to date.');
+      } else if (report.status === 'unavailable') {
+        vscode.window.showWarningMessage('FailureLens: Docker is not running, so test dependencies cannot be installed.');
+      } else if (report.status === 'none') {
+        vscode.window.showInformationMessage('FailureLens: No Python or npm tests found, so there is nothing to install.');
+      } else {
+        vscode.window.showErrorMessage('FailureLens: Installing test dependencies failed. See the Docker Runner log.', 'Show Logs').then((choice) => {
+          if (choice) {
+            dockerService.showLogs();
+          }
+        });
+      }
+    }, (err: unknown) => {
+      vscode.window.showErrorMessage(`FailureLens: Installing test dependencies failed: ${err instanceof Error ? err.message : err}`);
+    })
+    .then(() => {
+      depsInstall = null;
+    });
+  return depsInstall;
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -213,8 +252,24 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.window.showErrorMessage(`FailureLens Knowledge Graph Update failed: ${msg}`);
       }
     }),
+    vscode.commands.registerCommand('failurelens.initTestDependencies', () => initTestDependencies(dockerService)),
     vscode.commands.registerCommand('failurelens.openKnowledgeGraph', () => {
       GraphWebviewPanel.createOrShow(context.extensionUri, knowledgeService);
+    }),
+    vscode.commands.registerCommand('failurelens.resetKnowledgeGraph', async () => {
+      const confirm = await vscode.window.showWarningMessage(
+        'Reset FailureLens graph, analysis state and Docker test dependencies for this repository? The evidence history (.failurelens/kb.jsonl and logs) is kept.',
+        { modal: true },
+        'Reset Knowledge'
+      );
+      if (confirm !== 'Reset Knowledge') {
+        return;
+      }
+
+      await knowledgeService.resetKnowledge();
+      await riskService.resetState();
+      await dockerService.resetDeps();
+      vscode.window.showInformationMessage('FailureLens: Knowledge graph, analysis state and test dependencies have been reset.');
     })
   );
 
@@ -359,30 +414,6 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand('failurelens.inspectActiveIncident', () => {
       vscode.commands.executeCommand('workbench.view.extension.failurelens-sidebar');
       vscode.commands.executeCommand('failurelens.views.dashboard.focus');
-    }),
-
-    vscode.commands.registerCommand('failurelens.replayRootCauseInDocker', async (rc?: unknown) => {
-      let rank = 1;
-      let incidentId = 'INC-1042';
-      if (rc && typeof rc === 'object' && 'rank' in rc) {
-        rank = (rc as IncidentRootCause).rank;
-      }
-      await vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-          title: `Docker Runner: Checking replay environment for root cause #${rank}...`,
-          cancellable: false
-        },
-        async () => {
-          const result = await dockerService.replayIncidentInContainer(incidentId, rank);
-          // No replay environment exists in the extension: report not_run, never "verified".
-          vscode.window.showWarningMessage(`Replay of root cause #${rank}: ${result.outcome} — ${result.reason}`);
-        }
-      );
-    }),
-
-    vscode.commands.registerCommand('failurelens.simulateIncident', () => {
-      incidentService.toggleIncidentSimulation();
     })
   );
 
@@ -444,6 +475,39 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
   riskService.analyzeStagedDiff();
+
+  // Test dependencies: outdated ones update on open; missing ones are offered, since the first install can take minutes.
+  dockerService.refreshDeps().then((report) => {
+    if (report.status === 'stale') {
+      initTestDependencies(dockerService);
+    } else if (report.status === 'missing') {
+      vscode.window
+        .showInformationMessage(
+          'FailureLens: Test dependencies are not installed in Docker yet. Install them now so hypothesis runs start immediately?',
+          'Install Now',
+          'Later'
+        )
+        .then((choice) => {
+          if (choice === 'Install Now') {
+            initTestDependencies(dockerService);
+          }
+        });
+    }
+  });
+  let depsTimer: NodeJS.Timeout | undefined;
+  const depsWatcher = vscode.workspace.createFileSystemWatcher('**/{package.json,package-lock.json,requirements.txt}');
+  const onDepsFile = (uri: vscode.Uri) => {
+    if (uri.fsPath.includes(`${path.sep}node_modules${path.sep}`)) {
+      return;
+    }
+    // Only re-check; the badge turns to Outdated and the next run or a click updates it.
+    clearTimeout(depsTimer);
+    depsTimer = setTimeout(() => dockerService.refreshDeps(), 1500);
+  };
+  depsWatcher.onDidChange(onDepsFile);
+  depsWatcher.onDidCreate(onDepsFile);
+  depsWatcher.onDidDelete(onDepsFile);
+  context.subscriptions.push(depsWatcher);
 
   // Startup check for Knowledge Graph initialization
   if (!knowledgeService.isInitialized()) {

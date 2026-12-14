@@ -81,6 +81,7 @@ def _html_styles() -> str:
   #theme-wrap button { flex: 1; background: var(--bg); color: var(--text-2); border: 1px solid var(--input-border); border-radius: 4px; padding: 3px 0; font-size: 11px; cursor: pointer; }
   #theme-wrap button:hover { color: var(--text); }
   #theme-wrap button[aria-pressed="true"] { background: #4E79A7; border-color: #4E79A7; color: #fff; }
+  div.vis-tooltip { white-space: pre-wrap !important; max-width: 420px; overflow-wrap: break-word; }
 </style>"""
 
 def _hyperedge_script(hyperedges_json: str) -> str:

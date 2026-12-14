@@ -37,6 +37,10 @@ export interface Hypothesis {
   failedCount?: number;
   skippedCount?: number;
   measuredWith?: number;
+  /** Stable engine category (CONTRACT_DRIFT, RESOURCE_CONTENTION, ...); ids are positional. */
+  failureCategory?: string;
+  /** Latest matching KB result, labelled Valid/Stale. Context only: never sets status. */
+  priorEvidence?: string;
 }
 
 export interface AffectedComponent {
