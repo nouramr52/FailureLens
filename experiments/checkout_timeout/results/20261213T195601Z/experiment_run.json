@@ -1,0 +1,78 @@
+{
+  "project_id": null,
+  "hypothesis_id": null,
+  "snapshot_id": null,
+  "settings_workload": {
+    "endpoint": "POST /checkout",
+    "body": {
+      "amount": 12
+    },
+    "requests": 30,
+    "concurrency": 5,
+    "client_timeout_s": 10,
+    "injected_fault": {
+      "tool": "toxiproxy",
+      "proxy": "checkout_to_payment",
+      "type": "latency",
+      "stream": "downstream",
+      "latency_ms": 1500
+    },
+    "outcome_rule": {
+      "baseline_max_error_rate": 0.05,
+      "activation_min_fraction": 0.9,
+      "observed_min_timeout_rate": 0.5,
+      "not_observed_max_error_rate": 0.05
+    },
+    "environment": {
+      "git_commit": "920a87f26bc7f55257fcce478f54f05fe3177d35",
+      "demo_shop_uncommitted_changes": true,
+      "container_images": {
+        "demo-shop-checkout-1": "sha256:1bd28e2de3f31108737364be3d474b23b103d4ac5f8ab08f5eb1f8fa119b939e",
+        "demo-shop-payment-1": "sha256:5836b7698aceb6c73aa42eb486e3009587ef54f33c07673e01a87b4d953085e0",
+        "demo-shop-toxiproxy-1": "sha256:b44c283298cea49e2defaba1b3028783798346f2a926684e3a345fd8441af3b8"
+      },
+      "active_checkout_config": {
+        "payment_timeout_seconds": 1.0,
+        "payment_url": "http://toxiproxy:8666"
+      },
+      "connections": "checkout -> toxiproxy:8666 (checkout_to_payment) -> payment:8002"
+    },
+    "run_id": "20261213T195601Z",
+    "outcome_reason": "30/30 requests timed out (504) under the delay"
+  },
+  "baseline_observations": {
+    "total_requests": 30,
+    "success_count": 30,
+    "http_504_count": 0,
+    "other_error_count": 0,
+    "error_rate": 0.0,
+    "timeout_rate": 0.0,
+    "p50_latency_ms": 3.9,
+    "p95_latency_ms": 10.2,
+    "max_latency_ms": 27.1
+  },
+  "fault_observations": {
+    "total_requests": 30,
+    "success_count": 0,
+    "http_504_count": 30,
+    "other_error_count": 0,
+    "error_rate": 1.0,
+    "timeout_rate": 1.0,
+    "p50_latency_ms": 1005.5,
+    "p95_latency_ms": 1006.3,
+    "max_latency_ms": 1023.5
+  },
+  "activation_check": {
+    "fault_injected": true,
+    "proxy_toxic_active": true,
+    "probe_status": 200,
+    "observed_downstream_delay_ms": 1503,
+    "verified": true
+  },
+  "cleanup_state": "verified_clean",
+  "outcome": "observed",
+  "artifact_refs": {
+    "requests_uri": "experiments/checkout_timeout/results/20261213T195601Z/requests.jsonl",
+    "cleanup_uri": "experiments/checkout_timeout/results/20261213T195601Z/cleanup.json"
+  }
+}

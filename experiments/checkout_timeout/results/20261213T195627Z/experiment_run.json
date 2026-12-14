@@ -1,0 +1,41 @@
+{
+  "project_id": null,
+  "hypothesis_id": null,
+  "snapshot_id": null,
+  "settings_workload": {
+    "endpoint": "POST /checkout",
+    "body": {
+      "amount": 12
+    },
+    "requests": 30,
+    "concurrency": 5,
+    "client_timeout_s": 10,
+    "injected_fault": {
+      "tool": "toxiproxy",
+      "proxy": "checkout_to_payment",
+      "type": "latency",
+      "stream": "downstream",
+      "latency_ms": 1500
+    },
+    "outcome_rule": {
+      "baseline_max_error_rate": 0.05,
+      "activation_min_fraction": 0.9,
+      "observed_min_timeout_rate": 0.5,
+      "not_observed_max_error_rate": 0.05
+    },
+    "environment": {},
+    "run_id": "20261213T195627Z",
+    "outcome_reason": "no workload executed; target not ready (checkout 200, payment via proxy 0, toxiproxy api 200)"
+  },
+  "baseline_observations": {},
+  "fault_observations": {},
+  "activation_check": {
+    "fault_injected": false
+  },
+  "cleanup_state": "not_needed",
+  "outcome": "not_run",
+  "artifact_refs": {
+    "requests_uri": "experiments/checkout_timeout/results/20261213T195627Z/requests.jsonl",
+    "cleanup_uri": "experiments/checkout_timeout/results/20261213T195627Z/cleanup.json"
+  }
+}

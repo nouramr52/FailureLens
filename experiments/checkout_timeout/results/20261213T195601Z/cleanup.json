@@ -1,0 +1,7 @@
+{
+  "state": "verified_clean",
+  "toxics_cleared": true,
+  "payment_probe_ms": 15,
+  "checkout_status_after": 200,
+  "checkout_ms_after": 16
+}
