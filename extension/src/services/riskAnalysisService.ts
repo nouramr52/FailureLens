@@ -589,6 +589,8 @@ export class RiskAnalysisService {
   private affectedComponents: AffectedComponent[] = [];
   private suggestions: PreventiveSuggestion | null = null;
   private lastDiffKey = '';
+  // Changed files that already triggered a graph rebuild, so a file the engine cannot parse rebuilds once, not forever.
+  private graphRefreshTried = new Set<string>();
   private partRecords = new Map<string, PartRecord>();
   private manualStatus = new Map<string, { status: Hypothesis['status']; evidence?: string }>();
   private analyzeQueue: Promise<void> = Promise.resolve();
@@ -951,6 +953,20 @@ export class RiskAnalysisService {
     let nextHypotheses: Hypothesis[] = [];
     this.affectedComponents = [];
     if (this.knowledgeService && this.knowledgeService.isInitialized() && workspaceFolder) {
+      // New files are invisible to a graph built before they existed: rebuild before computing the blast radius.
+      const missing = changedFiles.filter((file) =>
+        !this.graphRefreshTried.has(file) &&
+        this.knowledgeService!.getNodesForFile(file).length === 0 &&
+        fs.existsSync(path.join(workspaceFolder, file))
+      );
+      if (missing.length > 0) {
+        missing.forEach((file) => this.graphRefreshTried.add(file));
+        try {
+          await this.knowledgeService.initializeGraph();
+        } catch (err) {
+          console.warn('[FailureLens] Graph refresh for new files failed:', err);
+        }
+      }
       try {
         const linesPath = path.join(workspaceFolder, '.failurelens', 'diff-lines.json');
         await fs.promises.mkdir(path.dirname(linesPath), { recursive: true });
@@ -1036,6 +1052,13 @@ export class RiskAnalysisService {
       score = 100;
       decision = 'CAUTION';
       summary = `None of the ${recommendedTests.length} selected tests have run. Deploy stays on caution.`;
+    }
+
+    // A card with no test is unverified change: passing the other parts must not turn it into DEPLOY.
+    const untestable = this.hypotheses.filter((item) => (item.testScripts || []).length === 0 && item.status === 'UNTESTED');
+    if (decision === 'DEPLOY' && untestable.length > 0) {
+      decision = 'CAUTION';
+      summary = `${summary} ${untestable.map((item) => item.title).join('; ')}: deploy stays on caution.`;
     }
 
     this.suggestions = {

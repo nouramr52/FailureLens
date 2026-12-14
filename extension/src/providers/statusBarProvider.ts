@@ -7,6 +7,7 @@ export class StatusBarProvider implements vscode.Disposable {
   private riskStatusBarItem: vscode.StatusBarItem;
   private dockerStatusBarItem: vscode.StatusBarItem;
   private incidentStatusBarItem: vscode.StatusBarItem;
+  private depsStatusBarItem: vscode.StatusBarItem;
   private disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -29,12 +30,19 @@ export class StatusBarProvider implements vscode.Disposable {
     this.incidentStatusBarItem.command = 'failurelens.inspectActiveIncident';
     this.disposables.push(this.incidentStatusBarItem);
 
+    // Test dependency badge: installs or updates the repo's test deps in Docker.
+    this.depsStatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 98);
+    this.depsStatusBarItem.command = 'failurelens.initTestDependencies';
+    this.disposables.push(this.depsStatusBarItem);
+
     this.updateRiskStatus();
     this.updateDockerStatus();
+    this.updateDepsStatus();
     this.updateIncidentStatus();
 
     this.disposables.push(this.riskService.onRiskChanged(() => this.updateRiskStatus()));
     this.disposables.push(this.dockerService.onStatusChanged(() => this.updateDockerStatus()));
+    this.disposables.push(this.dockerService.onDepsChanged(() => this.updateDepsStatus()));
     this.disposables.push(this.incidentService.onIncidentChanged(() => this.updateIncidentStatus()));
   }
 
@@ -74,12 +82,44 @@ export class StatusBarProvider implements vscode.Disposable {
     const isReady = this.dockerService.isAvailable();
     if (isReady) {
       this.dockerStatusBarItem.text = '$(vm) Docker: Ready';
-      this.dockerStatusBarItem.tooltip = 'Docker + compose available. Python hypothesis tests run in an isolated compose container.';
+      this.dockerStatusBarItem.tooltip = 'Docker + compose available. Python and npm hypothesis tests run in isolated compose containers.';
     } else {
       this.dockerStatusBarItem.text = '$(vm) Docker: Unavailable';
       this.dockerStatusBarItem.tooltip = 'Docker unavailable: tests run on the host (not isolated). Click to view logs.';
     }
     this.dockerStatusBarItem.show();
+  }
+
+  private updateDepsStatus(): void {
+    const report = this.dockerService.getDepsReport();
+    const item = this.depsStatusBarItem;
+    const detail = report.items.map((entry) => `${entry.name}: ${entry.status}`).join('\n');
+    item.backgroundColor = undefined;
+    switch (report.status) {
+      case 'ready':
+        item.text = '$(package) Test deps: Ready';
+        item.tooltip = `Test dependencies are installed in Docker and match the project.\n${detail}\nClick to re-check.`;
+        break;
+      case 'stale':
+        item.text = '$(package) Test deps: Outdated';
+        item.tooltip = `Project dependencies changed since they were installed in Docker.\n${detail}\nClick to update now.`;
+        item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+        break;
+      case 'missing':
+        item.text = '$(package) Test deps: Not initialized';
+        item.tooltip = `Test dependencies are not installed in Docker yet; the first hypothesis run would install them.\n${detail}\nClick to initialize now.`;
+        item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+        break;
+      case 'installing':
+        item.text = '$(sync~spin) Test deps: Installing…';
+        item.tooltip = 'Installing test dependencies in Docker. Click to view logs.';
+        break;
+      default:
+        // No runnable tests, or Docker is down (the Docker badge already says so).
+        item.hide();
+        return;
+    }
+    item.show();
   }
 
   private updateIncidentStatus(): void {

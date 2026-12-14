@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { exec, spawn } from 'child_process';
+import { createHash } from 'crypto';
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
@@ -211,13 +212,58 @@ export interface RunContext {
   kind?: string;
 }
 
+/** Installs a package's node_modules into its volume; cwd is the package dir inside node-runner. */
+const NODE_INSTALL_SCRIPT =
+  'if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund --no-package-lock; fi';
+
 const USER_COMPOSE_FILES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
+
+function sha1(text: string | Buffer): string {
+  return createHash('sha1').update(text).digest('hex');
+}
+
+function posixTarget(workspace: string, dir: string): string {
+  const rel = path.relative(workspace, dir).replace(/\\/g, '/');
+  return rel ? `/workspace/${rel}` : '/workspace';
+}
+
+// Image and volume names include the repo path, so two repos never share installed dependencies.
+function pythonImage(workspace: string): string {
+  return `failurelens-runner-${sha1(workspace.toLowerCase()).slice(0, 10)}:latest`;
+}
+
+function nodeModulesVolume(workspace: string, dir: string): string {
+  const rel = path.relative(workspace, dir).replace(/\\/g, '/') || '.';
+  return `failurelens_nm_${sha1(`${workspace.toLowerCase()}|${rel}`).slice(0, 12)}`;
+}
+
+function readOptional(file: string): string {
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+}
+
+/** 'none': the repo has no tests we can run; 'unavailable': Docker is not running. */
+export type DepsStatus = 'ready' | 'stale' | 'missing' | 'installing' | 'none' | 'unavailable';
+
+export interface DepsReport {
+  status: DepsStatus;
+  items: { name: string; status: 'ready' | 'stale' | 'missing' }[];
+}
+
+interface DepsPlan {
+  python: boolean;
+  nodePackages: string[];
+}
 
 /**
  * Writes the FailureLens runner stack under .failurelens/. JSON is valid YAML, and absolute
  * paths keep it correct when layered after the repo's own compose file (whose dir becomes the project dir).
  */
-export function writeComposeStack(workspace: string, ctx: RunContext = {}): { files: string[]; userCompose: string | null } {
+export function writeComposeStack(
+  workspace: string,
+  ctx: RunContext = {},
+  nodePackages: string[] = [],
+  nodeImage = 'node:lts'
+): { files: string[]; userCompose: string | null } {
   const root = workspace.replace(/\\/g, '/');
   const runnerDir = path.join(workspace, '.failurelens', 'runner');
   fs.mkdirSync(runnerDir, { recursive: true });
@@ -233,7 +279,7 @@ export function writeComposeStack(workspace: string, ctx: RunContext = {}): { fi
   const userCompose = userName ? path.join(workspace, userName) : null;
   const runner: Record<string, unknown> = {
     build: { context: runnerDir.replace(/\\/g, '/') },
-    image: 'failurelens-runner:latest',
+    image: pythonImage(workspace),
     profiles: ['failurelens'],
     working_dir: '/workspace',
     environment: { PYTHONPATH: '/workspace', PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1' },
@@ -248,8 +294,31 @@ export function writeComposeStack(workspace: string, ctx: RunContext = {}): { fi
     runner.cpus = 0.5;
     runner.mem_limit = '256m';
   }
+  // Node tests get Linux node_modules in a named volume per package (Windows host modules won't load).
+  // Unlike the Python runner it keeps the network: npm ci must reach the registry.
+  const volumes: Record<string, object> = {};
+  const nodeMounts: object[] = [{ type: 'bind', source: root, target: '/workspace', read_only: true }];
+  for (const dir of nodePackages) {
+    const name = nodeModulesVolume(workspace, dir);
+    volumes[name] = { name };
+    // Docker cannot create a mountpoint inside the read-only repo mount, so it must already exist.
+    fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true });
+    nodeMounts.push({ type: 'volume', source: name, target: posixTarget(workspace, dir) + '/node_modules' });
+  }
+  const nodeRunner: Record<string, unknown> = {
+    image: nodeImage,
+    profiles: ['failurelens'],
+    working_dir: '/workspace',
+    // The mounted repo belongs to another uid; let git-based test flags (jest --changedSince) read it.
+    environment: { CI: 'true', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*' },
+    volumes: nodeMounts
+  };
+  if (ctx.kind === 'RESOURCE_CONTENTION') {
+    nodeRunner.cpus = 0.5;
+    nodeRunner.mem_limit = '512m';
+  }
   const ours = path.join(workspace, '.failurelens', 'compose.failurelens.yml');
-  fs.writeFileSync(ours, JSON.stringify({ services: { runner } }, null, 2));
+  fs.writeFileSync(ours, JSON.stringify({ services: { runner, 'node-runner': nodeRunner }, volumes }, null, 2));
   return { files: userCompose ? [userCompose, ours] : [ours], userCompose };
 }
 
@@ -261,7 +330,11 @@ export interface TestRunProgress {
 export class DockerRunnerService {
   private outputChannel: vscode.OutputChannel;
   private isDockerAvailable: boolean = false;
-  private builtRequirements: string | null = null;
+  private depsReport: DepsReport = { status: 'none', items: [] };
+  private nodeImageName: string | null = null;
+  private depsQueue: Promise<void> = Promise.resolve();
+  private onDepsChangedEmitter = new vscode.EventEmitter<DepsReport>();
+  public readonly onDepsChanged = this.onDepsChangedEmitter.event;
   private onStatusChangedEmitter = new vscode.EventEmitter<boolean>();
   public readonly onStatusChanged = this.onStatusChangedEmitter.event;
 
@@ -383,22 +456,24 @@ export class DockerRunnerService {
     });
   }
 
-  /** Builds the runner image (once per requirements content) and starts repo dependency services. */
-  private async prepareContainer(workspace: string, ctx: RunContext, onLine: (line: string) => void): Promise<string[] | null> {
+  /** Installs missing or outdated test dependencies and starts repo dependency services. */
+  private async prepareContainer(
+    workspace: string,
+    ctx: RunContext,
+    onLine: (line: string) => void,
+    needPython: boolean,
+    nodePackages: string[]
+  ): Promise<string[] | null> {
     if (!(await this.checkDockerAvailability())) {
       return null;
     }
-    const stack = writeComposeStack(workspace, ctx);
+    const stack = writeComposeStack(workspace, ctx, nodePackages, await this.nodeImage());
     const fileArgs = stack.files.flatMap((file) => ['-f', file]);
-    const reqText = fs.readFileSync(path.join(workspace, '.failurelens', 'runner', 'requirements.txt'), 'utf8');
     try {
-      if (this.builtRequirements !== reqText) {
-        onLine('docker compose build runner (first run can take a few minutes)…');
-        const build = await this.streamCommand('docker', workspace, onLine, undefined, ['compose', ...fileArgs, 'build', 'runner']);
-        if (build.code !== 0) {
-          throw new Error('runner image build failed');
-        }
-        this.builtRequirements = reqText;
+      const failure = await this.ensureDeps(workspace, fileArgs, { python: needPython, nodePackages }, onLine);
+      await this.refreshDeps();
+      if (failure) {
+        throw new Error(failure);
       }
       if (stack.userCompose) {
         onLine(`Starting dependency services from ${path.basename(stack.userCompose)} (left running)…`);
@@ -462,8 +537,13 @@ export class DockerRunnerService {
     }
 
     const commands: { command: string; args?: string[]; cwd: string; label: string; files: string[]; container?: string }[] = [];
+    const fileArgs =
+      pytestFiles.length > 0 || npmByPackage.size > 0
+        ? await this.prepareContainer(workspace, ctx, (line) => this.outputChannel.appendLine(line), pytestFiles.length > 0, [
+            ...npmByPackage.keys()
+          ])
+        : null;
     if (pytestFiles.length > 0) {
-      const fileArgs = await this.prepareContainer(workspace, ctx, (line) => this.outputChannel.appendLine(line));
       if (fileArgs) {
         const name = `failurelens-run-${Date.now()}`;
         commands.push({
@@ -490,12 +570,25 @@ export class DockerRunnerService {
         });
       }
     }
-    // Every part must run in a container for the whole result to count as isolated.
-    environment =
-      commands.length > 0 && commands.every((item) => item.container) && npmByPackage.size === 0 ? 'container' : 'host';
     for (const [cwd, files] of npmByPackage) {
+      if (fileArgs) {
+        const name = `failurelens-run-${Date.now()}-${commands.length}`;
+        commands.push({
+          command: 'docker',
+          args: [
+            'compose', ...fileArgs, 'run', '--rm', '--name', name, '-w', posixTarget(workspace, cwd),
+            '-e', `FAILURELENS_HYPOTHESIS_ID=${ctx.hypothesisId ?? ''}`,
+            '-e', `FAILURELENS_HYPOTHESIS_KIND=${ctx.kind ?? ''}`,
+            'node-runner', 'npm', 'test', '--', ...files
+          ],
+          cwd: workspace,
+          label: commandLabel('npm test [container]', files),
+          files,
+          container: name
+        });
+        continue;
+      }
       const quoted = files.map((file) => `"${file}"`).join(' ');
-      // shortcut: npm runs on the host (Windows node_modules won't load in Linux); containerize with an `npm ci` volume if needed.
       commands.push({
         command: `npm test -- ${quoted}`,
         cwd,
@@ -503,6 +596,8 @@ export class DockerRunnerService {
         files
       });
     }
+    // Every part must run in a container for the whole result to count as isolated.
+    environment = commands.length > 0 && commands.every((item) => item.container) ? 'container' : 'host';
 
     const outputs: string[] = [];
     this.outputChannel.appendLine(`\n[${timestamp}] Running ${tests.length} selected test file(s)`);
@@ -665,6 +760,174 @@ export class DockerRunnerService {
       files: tests.map((test) => test.file),
       environment
     };
+  }
+
+  public getDepsReport(): DepsReport {
+    return this.depsReport;
+  }
+
+  /** Same Node major as the host, where the repo's tests are known to load; lts only when node is missing there. */
+  private async nodeImage(): Promise<string> {
+    if (!this.nodeImageName) {
+      const hostNode = await execAsync('node --version').then((r) => r.stdout.trim(), () => '');
+      const major = /^v(\d+)\./.exec(hostNode)?.[1];
+      this.nodeImageName = major ? `node:${major}` : 'node:lts';
+    }
+    return this.nodeImageName;
+  }
+
+  /** Which dependency sets the repo's tests need: the Python image, and one node_modules per npm test package. */
+  private depsPlan(workspace: string): DepsPlan {
+    const tests = discoverWorkspaceTests(workspace);
+    const packages = listTestPackages(workspace);
+    const nodePackages = new Set<string>();
+    for (const test of tests) {
+      const owner = test.runner === 'npm' ? packageForTest(workspace, test.file, packages) : null;
+      if (owner) {
+        nodePackages.add(owner.dir);
+      }
+    }
+    return { python: tests.some((test) => test.runner === 'pytest'), nodePackages: [...nodePackages] };
+  }
+
+  /** Content keys: a dependency set is up to date while its key matches the one recorded at install. */
+  private async desiredKeys(workspace: string, plan: DepsPlan): Promise<Map<string, string>> {
+    const keys = new Map<string, string>();
+    if (plan.python) {
+      keys.set('python', sha1(readOptional(path.join(workspace, 'requirements.txt'))));
+    }
+    const image = await this.nodeImage();
+    for (const dir of plan.nodePackages) {
+      const lock = readOptional(path.join(dir, 'package-lock.json')) || readOptional(path.join(dir, 'package.json'));
+      keys.set(`node:${path.relative(workspace, dir).replace(/\\/g, '/') || '.'}`, sha1(`${image}\n${lock}`));
+    }
+    return keys;
+  }
+
+  private statePath(workspace: string): string {
+    return path.join(workspace, '.failurelens', 'deps-state.json');
+  }
+
+  private readState(workspace: string): Record<string, string> {
+    try {
+      return JSON.parse(fs.readFileSync(this.statePath(workspace), 'utf8'));
+    } catch {
+      return {};
+    }
+  }
+
+  private recordInstalled(workspace: string, id: string, key: string): void {
+    const state = this.readState(workspace);
+    state[id] = key;
+    fs.mkdirSync(path.dirname(this.statePath(workspace)), { recursive: true });
+    fs.writeFileSync(this.statePath(workspace), JSON.stringify(state, null, 2));
+  }
+
+  /** The Docker object that holds a dependency set; deleted by hand means it must be installed again. */
+  private async depsExist(workspace: string, id: string): Promise<boolean> {
+    const target =
+      id === 'python'
+        ? `image inspect ${pythonImage(workspace)}`
+        : `volume inspect ${nodeModulesVolume(workspace, path.resolve(workspace, id.slice('node:'.length)))}`;
+    return execAsync(`docker ${target}`).then(() => true, () => false);
+  }
+
+  /** Re-checks whether the repo's test dependencies are installed and current, and tells listeners. */
+  public async refreshDeps(): Promise<DepsReport> {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const plan = workspace ? this.depsPlan(workspace) : { python: false, nodePackages: [] };
+    let report: DepsReport = { status: 'none', items: [] };
+    if (workspace && (plan.python || plan.nodePackages.length > 0)) {
+      if (!(await this.checkDockerAvailability())) {
+        report = { status: 'unavailable', items: [] };
+      } else {
+        const state = this.readState(workspace);
+        const items: DepsReport['items'] = [];
+        for (const [id, key] of await this.desiredKeys(workspace, plan)) {
+          const exists = await this.depsExist(workspace, id);
+          items.push({ name: id, status: !exists || !state[id] ? 'missing' : state[id] === key ? 'ready' : 'stale' });
+        }
+        const status = items.some((item) => item.status === 'missing')
+          ? 'missing'
+          : items.some((item) => item.status === 'stale')
+            ? 'stale'
+            : 'ready';
+        report = { status, items };
+      }
+    }
+    this.depsReport = report;
+    this.onDepsChangedEmitter.fire(report);
+    return report;
+  }
+
+  /** Installs every dependency set that is missing or outdated. Returns a failure message, or null. */
+  private ensureDeps(workspace: string, fileArgs: string[], plan: DepsPlan, onLine: (line: string) => void): Promise<string | null> {
+    // One install at a time: a later caller re-reads the state and skips what the first one installed.
+    const run = this.depsQueue.then(() => this.installDeps(workspace, fileArgs, plan, onLine));
+    this.depsQueue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private async installDeps(workspace: string, fileArgs: string[], plan: DepsPlan, onLine: (line: string) => void): Promise<string | null> {
+    const state = this.readState(workspace);
+    for (const [id, key] of await this.desiredKeys(workspace, plan)) {
+      if (state[id] === key && (await this.depsExist(workspace, id))) {
+        continue;
+      }
+      this.depsReport = { ...this.depsReport, status: 'installing' };
+      this.onDepsChangedEmitter.fire(this.depsReport);
+      let result;
+      if (id === 'python') {
+        onLine('Building the Python test image (pip install -r requirements.txt)…');
+        result = await this.streamCommand('docker', workspace, onLine, undefined, ['compose', ...fileArgs, 'build', 'runner']);
+      } else {
+        const dir = path.resolve(workspace, id.slice('node:'.length));
+        onLine(`Installing node_modules for ${id.slice('node:'.length)} in the container…`);
+        result = await this.streamCommand('docker', workspace, onLine, undefined, [
+          'compose', ...fileArgs, 'run', '--rm', '-w', posixTarget(workspace, dir), 'node-runner', 'sh', '-c', NODE_INSTALL_SCRIPT
+        ]);
+      }
+      if (result.code !== 0) {
+        return `installing ${id} test dependencies failed`;
+      }
+      this.recordInstalled(workspace, id, key);
+    }
+    return null;
+  }
+
+  /** Deletes this repo's installed test dependencies (image, node_modules volumes) and their recorded state. */
+  public async resetDeps(): Promise<DepsReport> {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (workspace) {
+      await this.depsQueue;
+      if (await this.checkDockerAvailability()) {
+        const plan = this.depsPlan(workspace);
+        const volumes = plan.nodePackages.map((dir) => nodeModulesVolume(workspace, dir));
+        await execAsync(`docker image rm -f ${pythonImage(workspace)}`).catch(() => undefined);
+        if (volumes.length > 0) {
+          await execAsync(`docker volume rm -f ${volumes.join(' ')}`).catch(() => undefined);
+        }
+      }
+      fs.rmSync(this.statePath(workspace), { force: true });
+    }
+    return this.refreshDeps();
+  }
+
+  /** Installs or updates the repo's test dependencies in Docker ahead of the first hypothesis run. */
+  public async initializeDeps(): Promise<DepsReport> {
+    const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!workspace || !(await this.checkDockerAvailability())) {
+      return this.refreshDeps();
+    }
+    const plan = this.depsPlan(workspace);
+    const stack = writeComposeStack(workspace, {}, plan.nodePackages, await this.nodeImage());
+    const onLine = (line: string) => this.outputChannel.appendLine(line);
+    this.outputChannel.show(true);
+    const failure = await this.ensureDeps(workspace, stack.files.flatMap((file) => ['-f', file]), plan, onLine);
+    if (failure) {
+      onLine(`FailureLens: ${failure}.`);
+    }
+    return this.refreshDeps();
   }
 
   public async runAllTests(

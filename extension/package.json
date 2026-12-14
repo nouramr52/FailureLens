@@ -66,6 +66,11 @@
           "group": "navigation@2"
         },
         {
+          "command": "failurelens.initTestDependencies",
+          "when": "view == failurelens.views.dashboard",
+          "group": "navigation@2"
+        },
+        {
           "command": "failurelens.openDashboard",
           "when": "view == failurelens.views.dashboard",
           "group": "navigation@3"
@@ -100,6 +105,12 @@
         "title": "FailureLens: Initialize Project Knowledge Graph",
         "category": "FailureLens",
         "icon": "$(zap)"
+      },
+      {
+        "command": "failurelens.initTestDependencies",
+        "title": "FailureLens: Initialize / Update Test Dependencies (Docker)",
+        "category": "FailureLens",
+        "icon": "$(package)"
       },
       {
         "command": "failurelens.updateKnowledgeGraph",

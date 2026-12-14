@@ -1,3 +1,4 @@
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { exec } from 'child_process';
 import { promisify } from 'util';
@@ -155,6 +156,42 @@ async function runCoveringTests(
   );
 }
 
+let depsInstall: Thenable<void> | null = null;
+
+/** Installs or updates the repo's test dependencies in Docker, with a progress notification. */
+function initTestDependencies(dockerService: DockerRunnerService): Thenable<void> {
+  if (depsInstall) {
+    dockerService.showLogs();
+    return depsInstall;
+  }
+  depsInstall = vscode.window
+    .withProgress(
+      { location: vscode.ProgressLocation.Notification, title: 'FailureLens: Installing test dependencies in Docker…' },
+      () => dockerService.initializeDeps()
+    )
+    .then((report) => {
+      if (report.status === 'ready') {
+        vscode.window.showInformationMessage('FailureLens: Test dependencies are installed in Docker and up to date.');
+      } else if (report.status === 'unavailable') {
+        vscode.window.showWarningMessage('FailureLens: Docker is not running, so test dependencies cannot be installed.');
+      } else if (report.status === 'none') {
+        vscode.window.showInformationMessage('FailureLens: No Python or npm tests found, so there is nothing to install.');
+      } else {
+        vscode.window.showErrorMessage('FailureLens: Installing test dependencies failed. See the Docker Runner log.', 'Show Logs').then((choice) => {
+          if (choice) {
+            dockerService.showLogs();
+          }
+        });
+      }
+    }, (err: unknown) => {
+      vscode.window.showErrorMessage(`FailureLens: Installing test dependencies failed: ${err instanceof Error ? err.message : err}`);
+    })
+    .then(() => {
+      depsInstall = null;
+    });
+  return depsInstall;
+}
+
 export function activate(context: vscode.ExtensionContext) {
   // 1. Initialize core services
   const authService = new AuthService(context);
@@ -215,12 +252,13 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.window.showErrorMessage(`FailureLens Knowledge Graph Update failed: ${msg}`);
       }
     }),
+    vscode.commands.registerCommand('failurelens.initTestDependencies', () => initTestDependencies(dockerService)),
     vscode.commands.registerCommand('failurelens.openKnowledgeGraph', () => {
       GraphWebviewPanel.createOrShow(context.extensionUri, knowledgeService);
     }),
     vscode.commands.registerCommand('failurelens.resetKnowledgeGraph', async () => {
       const confirm = await vscode.window.showWarningMessage(
-        'Reset FailureLens graph and analysis state for this repository? The evidence history (.failurelens/kb.jsonl and logs) is kept.',
+        'Reset FailureLens graph, analysis state and Docker test dependencies for this repository? The evidence history (.failurelens/kb.jsonl and logs) is kept.',
         { modal: true },
         'Reset Knowledge'
       );
@@ -230,7 +268,8 @@ export function activate(context: vscode.ExtensionContext) {
 
       await knowledgeService.resetKnowledge();
       await riskService.resetState();
-      vscode.window.showInformationMessage('FailureLens: Knowledge graph and analysis state have been completely reset.');
+      await dockerService.resetDeps();
+      vscode.window.showInformationMessage('FailureLens: Knowledge graph, analysis state and test dependencies have been reset.');
     })
   );
 
@@ -436,6 +475,39 @@ export function activate(context: vscode.ExtensionContext) {
     })
   );
   riskService.analyzeStagedDiff();
+
+  // Test dependencies: outdated ones update on open; missing ones are offered, since the first install can take minutes.
+  dockerService.refreshDeps().then((report) => {
+    if (report.status === 'stale') {
+      initTestDependencies(dockerService);
+    } else if (report.status === 'missing') {
+      vscode.window
+        .showInformationMessage(
+          'FailureLens: Test dependencies are not installed in Docker yet. Install them now so hypothesis runs start immediately?',
+          'Install Now',
+          'Later'
+        )
+        .then((choice) => {
+          if (choice === 'Install Now') {
+            initTestDependencies(dockerService);
+          }
+        });
+    }
+  });
+  let depsTimer: NodeJS.Timeout | undefined;
+  const depsWatcher = vscode.workspace.createFileSystemWatcher('**/{package.json,package-lock.json,requirements.txt}');
+  const onDepsFile = (uri: vscode.Uri) => {
+    if (uri.fsPath.includes(`${path.sep}node_modules${path.sep}`)) {
+      return;
+    }
+    // Only re-check; the badge turns to Outdated and the next run or a click updates it.
+    clearTimeout(depsTimer);
+    depsTimer = setTimeout(() => dockerService.refreshDeps(), 1500);
+  };
+  depsWatcher.onDidChange(onDepsFile);
+  depsWatcher.onDidCreate(onDepsFile);
+  depsWatcher.onDidDelete(onDepsFile);
+  context.subscriptions.push(depsWatcher);
 
   // Startup check for Knowledge Graph initialization
   if (!knowledgeService.isInitialized()) {
